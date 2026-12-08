@@ -105,6 +105,7 @@ extern uint64 sys_close(void);
 extern uint64 sys_sync(void);
 extern uint64 sys_backtrace(void);
 extern uint64 sys_timer(void);
+extern uint64 sys_symlink(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -134,6 +135,7 @@ static uint64 (*syscalls[])(void) = {
   [SYS_sync]    = sys_sync,
   [SYS_backtrace] = sys_backtrace,
   [SYS_timer]   = sys_timer,
+  [SYS_symlink] = sys_symlink,
   // clang-format on
 };
 

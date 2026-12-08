@@ -115,9 +115,9 @@ D 已登记入口：`SYS_backtrace`（48）、`SYS_timer`（49）、`SYS_symlink
 
 | 编号 | 名称 | 模块 | 参数 | 返回 | 状态 |
 |---|---|---|---|---|---|
-| 48 | `SYS_backtrace` | D | 无 | 0 | 已登记（实现中） |
-| 49 | `SYS_timer` | D | op、arg | 0/-1 或剩余 tick | 已登记（实现中） |
-| 50 | `SYS_symlink` | D | target、path | 0/-1 | 已登记（实现中） |
+| 48 | `SYS_backtrace` | D | 无 | 0 | 已实现 |
+| 49 | `SYS_timer` | D | op、arg | 0/-1 或剩余 tick | 已实现 |
+| 50 | `SYS_symlink` | D | target、path | 0/-1 | 已实现 |
 | 51–55 | 预留 | D | — | — | 预留 |
 | 23–31 | 待登记 | A | 待定 | 待定 | 预留 |
 | 32–39 | 待登记 | B | 待定 | 待定 | 预留 |

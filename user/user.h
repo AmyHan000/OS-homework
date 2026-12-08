@@ -34,6 +34,7 @@ int backtrace(void);
 #define TIMER_EXPIRATIONS 3
 #define TIMER_REMAINING   4
 int timer(int, int);
+int symlink(const char *, const char *);
 
 // ulib.c
 int stat(const char *, struct stat *);

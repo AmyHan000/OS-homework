@@ -27,7 +27,26 @@
   - 子进程周期性定时器独立计数（count=2）。
 - 日志：`results/trap/timer.log`。
 
-## 3. 待办
+## 3. 大文件（完成）
 
-- Trap 阶段截图待补拍。
-- 大文件与符号链接（下一步）。
+- 方案：保持 `struct dinode` 布局不变，用 `dinode.minor` 记录寻址模式（0=传统一级间接，1=二级间接）；文件首次增长到原上限（12+256 块）以上时，在 `bmap` 中分配二级根块和一级间接块，复制原指针后转换。
+- `bmap`/`itrunc` 按模式分支；`MAXFILE` 改为 `NDIRECT + NINDIRECT²`（理论约 64MB，实际受 `fs.img` 2000 块限制）。
+- 测试（`user/bigfile.c`）：写入/读回 300KB（超过原 268KB 上限）并校验、`stat` 大小；小文件回归；删除后创建 800KB 文件成功（证明块已释放）。
+- 日志：`results/filesystem/bigfile.log`。
+
+## 4. 符号链接与 O_NOFOLLOW（完成）
+
+- 类型 `T_SYMLINK=4`；系统调用 50 `symlink(target, path)`；目标字符串存入链接 inode 的数据区，长度受 `MAXPATH` 限制。
+- `namex` 重写为 `namex_at(base, path, ..., follow, depth)`：
+  - 中间/最终链接均跟随；相对目标以链接所在目录为基准；
+  - 深度上限 8（避免内核栈溢出，曾用 10 时环路测试栈溢出 panic）；
+  - 悬空/循环/超长目标返回失败；
+  - `follow=0` 时最终组件为链接则拒绝，实现 `O_NOFOLLOW`。
+- `sys_open` 在带 `O_NOFOLLOW` 时使用 `namei_nofollow()`。
+- 测试（`user/symlink.c`）：相对链接、绝对链接、相对父目录解析、中间目录链接、悬空、环路、`O_NOFOLLOW`（链接失败/普通文件成功）、普通路径回归，全部通过。
+- 日志：`results/filesystem/symlink.log`。
+
+## 5. 待办
+
+- Trap/文件系统阶段截图待补拍。
+- 报告素材：`results/trap/`、`results/filesystem/`；集成与报告后续统一处理。

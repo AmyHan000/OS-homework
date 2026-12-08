@@ -153,6 +153,8 @@ UPROGS=\
 	$U/_dorphan\
 	$U/_backtrace\
 	$U/_timer\
+	$U/_bigfile\
+	$U/_symlink\
 	$U/_sync\
 
 fs.img: mkfs/mkfs README $(UPROGS)

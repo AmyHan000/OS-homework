@@ -23,3 +23,4 @@
 #define SYS_sync   22
 #define SYS_backtrace 48
 #define SYS_timer  49
+#define SYS_symlink 50

@@ -1,0 +1,10 @@
+--- backtrace symbolization ---
+== 0x80002b9c ==
+sys_backtrace
+./kernel/sysproc.c:119
+== 0x8000296e ==
+syscall
+./kernel/syscall.c:148 (discriminator 1)
+== 0x800026ec ==
+usertrap
+./kernel/trap.c:81

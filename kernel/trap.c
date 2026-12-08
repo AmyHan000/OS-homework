@@ -179,6 +179,45 @@ clockintr()
   w_stimecmp(r_time() + 1000000);
 }
 
+static inline uint64
+r_fp(void)
+{
+  uint64 x;
+  asm volatile("mv %0, s0" : "=r" (x));
+  return x;
+}
+
+//
+// print the kernel return addresses on the current call stack,
+// innermost first.  the compiler (with -fno-omit-frame-pointer)
+// links frames through s0: the saved ra is at fp-8 and the saved
+// fp at fp-16.
+//
+void
+backtrace(void)
+{
+  struct proc *p = myproc();
+  uint64 fp = r_fp();
+  uint64 lo = p ? p->kstack : 0;
+  uint64 hi = p ? p->kstack + PGSIZE : 0;
+  int depth = 0;
+
+  printk("backtrace:\n");
+  while(fp != 0 && depth < 32){
+    if(p && (fp < lo + 16 || fp >= hi))
+      break;
+    if(fp % 16 != 0)
+      break;
+    uint64 ra = *(uint64 *)(fp - 8);
+    uint64 next = *(uint64 *)(fp - 16);
+    printk("  0x%lx\n", ra);
+    if(next <= fp)
+      break;
+    fp = next;
+    depth++;
+  }
+}
+
 // check if it's an external interrupt or software interrupt,
 // and handle it.
 // returns 2 if timer interrupt,

@@ -95,6 +95,7 @@ void            procinit(void);
 void            scheduler(void) __attribute__((noreturn));
 void            sched(void);
 void            sleep_prepare(void*);
+void            backtrace(void);
 void            sleep(void);
 void            userinit(void);
 int             kwait(uint64);

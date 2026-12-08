@@ -32,6 +32,8 @@ main(void)
       s = 0;
       for (volatile long j = 0; j < 200000; j++)
         s += j;
+      if (s == 0x7fffffffffffffffL) // never true; keeps s "used" for newer GCC
+        s = 0;
       pause(1 + (getpid() % 3));
       exit(0);
     }

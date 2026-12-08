@@ -65,6 +65,8 @@ work(int n)
   for (int k = 0; k < n; k++)
     for (volatile long i = 0; i < 300000; i++)
       s += i;
+  if (s == 0x7fffffffffffffffL) // never true; keeps s "used" for newer GCC
+    s = 0;
 }
 
 int

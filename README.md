@@ -257,11 +257,29 @@ struct kshare_hdr {
 - 最终交付包按 `Final_Submission/` 结构整理：`source/`、`tests/`、`results/`、`report/`、`records/`、`README.md`。
 - 任务二代码在最终包中单列，不推送到本仓库。
 
-## 11. 变更记录
+## 11. 合并注意事项（C 模块）
+
+> 以下内容由 C（韩蕙羽）在 `feature/C-smp` 实现，合并到 `main` 时请相关成员核对。
+
+1. **B：引用计数接口语义（§7.2）**
+   - `kfree(pa)` 与 `kref_dec(pa)` 都表示释放一个引用；计数归零时页面才回到空闲链表。
+   - `kref_dec()` 归零时已自行回收页面，**不要再调用 `kfree()`**，否则引用计数下溢（double-free panic）。
+   - 共享页用 `kref_inc()` 增加引用，用 `kref_dec()` 逐个释放；`kref_*` 只用于 `kalloc()` 分配的 4KB 页，超级页生命周期用 `kalloc_super/kfree_super` 管理。
+2. **D：Trap 钩子顺序（§8.2）**
+   - `trap.c` 中的顺序固定为 `timer_tick(p) → sched_tick(p) → yield()`。
+   - C 分支已在 `usertrap()`/`kerneltrap()` 接入 `sched_tick()` 并留了注释位置；D 的 `timer_tick()`（`kernel/timer.c`）合并时插在 `sched_tick()` 之前，并在 `kernel/defs.h` 增加原型。
+3. **A：系统调用编号（§6.3）**
+   - C 使用 40–44：`SYS_setmlfq/SYS_getcpuid/SYS_getlevel/SYS_rwinc/SYS_rwget`，已写入 `kernel/syscall.h`、`kernel/syscall.c`、`user/user.h`、`user/usys.pl`。
+   - A 汇总时核对编号不冲突、内核声明与分派入口、用户态桩函数齐全；45–47 仍为 C 预留。
+4. **C：Makefile 与测试**
+   - `Makefile` 的 `UPROGS` 已加入 `_rwlocktest/_mlfqtest/_cputest/_affinitytest/_schedstress`；测试源码位于 `tests/smp`、`tests/scheduler`，对应编译规则由 C 维护，合并时保留。
+
+## 12. 变更记录
 
 | 日期 | 版本 | 变更 | 负责人 |
 |---|---|---|---|
 | 2026-12-08 | v1 | 建立基线；冻结系统调用区间、物理页接口、`proc`/Trap 钩子、共享查询格式、文件归属与分支规则 | 基线维护者 |
 | 2026-12-08 | v2 | C 模块（韩蕙羽）：登记 `SYS_setmlfq/getcpuid/getlevel/rwinc/rwget`（40–44）；实现 per-CPU 分配器、`kref_*`/`kalloc_super` 超级页接口、读写锁、多核 MLFQ；新增 `tests/smp`、`tests/scheduler` 与测试日志 | 韩蕙羽 |
+| 2026-12-08 | v3 | 新增 §11“合并注意事项”：B 的引用计数语义、D 的 Trap 钩子顺序、A 的系统调用编号核对、C 的 Makefile/测试条目 | 韩蕙羽 |
 
 接口变更流程：先更新本 README 的登记表/约定，再通知 A/B/C；涉及 syscall 由 A 核对，涉及 Makefile 由 C 合并，涉及文件系统由 D 处理。未登记的接口不作为合并依据。

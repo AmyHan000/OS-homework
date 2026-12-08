@@ -834,24 +834,29 @@ namex_at(struct inode *base, char *path, int nameiparent, char *name,
       return 0;
     }
 
+    // Release ip before locking next: dirlookup may return the same
+    // inode as ip (e.g. "." in linktest), and sleeplocks are not
+    // recursive.
+    iunlock(ip);
+
     ilock(next);
     if (next->type == T_SYMLINK) {
       int final = (*path == '\0');
       if (final && !follow) {
         // O_NOFOLLOW: refuse to follow the final component.
         iunlockput(next);
-        iunlockput(ip);
+        iput(ip);
         return 0;
       }
       if (depth >= MAXFOLLOW || next->size >= MAXPATH) {
         iunlockput(next);
-        iunlockput(ip);
+        iput(ip);
         return 0;
       }
       n = readi(next, 0, (uint64)newpath, 0, sizeof(newpath) - 1);
       iunlockput(next);
       if (n <= 0) {
-        iunlockput(ip);
+        iput(ip);
         return 0;
       }
       newpath[n] = '\0';
@@ -860,7 +865,7 @@ namex_at(struct inode *base, char *path, int nameiparent, char *name,
       rl = strlen(path);
       tl = strlen(newpath);
       if (tl + (rl ? 1 + rl : 0) >= MAXPATH) {
-        iunlockput(ip);
+        iput(ip);
         return 0;
       }
       if (rl) {
@@ -872,17 +877,17 @@ namex_at(struct inode *base, char *path, int nameiparent, char *name,
       struct inode *base2 = 0;
       if (newpath[0] != '/')
         base2 = idup(ip);
-      iunlockput(ip);
+      iput(ip);
 
       struct inode *res =
-          namex_at(base2, newpath, 0, tmpname, follow, depth + 1);
+        namex_at(base2, newpath, 0, tmpname, follow, depth + 1);
       if (base2)
         iput(base2);
       return res;
     }
 
     iunlock(next);
-    iunlockput(ip);
+    iput(ip);
     ip = next;
   }
   if (nameiparent) {

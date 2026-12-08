@@ -1,0 +1,25 @@
+# cmd: cpu  (CPUS=3)  date: 2026-12-08
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ cputest
+==== multi-core load balance / work stealing (CPUS=3) ====
+Forking 9 short CPU-bound children; each reports where it ran.
+
+  child 0 (pid 4): cpu0=123 cpu1=0 cpu2=0
+  child 1 (pid 5): cpu0=116 cpu1=0 cpu2=0
+  child 2 (pid 6): cpu0=111 cpu1=0 cpu2=0
+  child 3 (pid 7): cpu0=110 cpu1=0 cpu2=0
+  child 4 (pid 8): cpu0=107 cpu1=0 cpu2=0
+  child 5 (pid 9): cpu0=55 cpu1=252 cpu2=0
+  child 6 (pid 10): cpu0=63 cpu1=0 cpu2=300
+  child 7 (pid 11): cpu0=0 cpu1=451 cpu2=0
+  child 8 (pid 12): cpu0=0 cpu1=0 cpu2=442
+
+  total samples: cpu0=685 cpu1=703 cpu2=742
+  all 9 children finished (no deadlock, no lost process)
+  => all three cores carried work, spread out by stealing
+$ QEMU: Terminated

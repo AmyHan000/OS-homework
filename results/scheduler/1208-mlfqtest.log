@@ -1,0 +1,38 @@
+# cmd: mlfq  (CPUS=1)  date: 2026-12-08
+
+xv6 kernel is booting
+
+init: starting sh
+$ mlfqtest
+==== MLFQ scheduling test (run with: make qemu CPUS=1) ====
+
+[1] Two CPU-bound processes: both sink 0 -> 1 -> 2, and the
+    periodic boost lifts a queued one back to 0 (~every 100 ticks).
+    P1 t=0 level=0
+    P2 t=0 level=0
+    P1 t=4 level=1
+    P2 t=4 level=1
+    P1 t=12 level=2
+    P2 t=12 level=2
+    P1 t=100 level=0
+    P1 t=102 level=1
+    P1 t=107 level=2
+    P1 done
+    P2 done
+
+[2] Same load, two behaviours (I/O-bound vs CPU-bound):
+    cpu t=0 level=0
+    cpu t=2 level=1
+    cpu t=6 level=2
+    io  wake#10 level=0
+    io  wake#20 level=0
+    io  wake#30 level=0
+    io  wake#40 level=0
+    io done
+    cpu done
+
+[3] Equal work, different starting levels -> Q0, Q1, Q2 finish order:
+    finish order: Q0 -> Q1 -> Q2
+
+==== mlfqtest done ====
+$ QEMU: Terminated

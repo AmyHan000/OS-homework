@@ -190,7 +190,7 @@ static inline uint64
 r_fp(void)
 {
   uint64 x;
-  asm volatile("mv %0, s0" : "=r" (x));
+  asm volatile("mv %0, s0" : "=r"(x));
   return x;
 }
 
@@ -210,15 +210,15 @@ backtrace(void)
   int depth = 0;
 
   printk("backtrace:\n");
-  while(fp != 0 && depth < 32){
-    if(p && (fp < lo + 16 || fp >= hi))
+  while (fp != 0 && depth < 32) {
+    if (p && (fp < lo + 16 || fp >= hi))
       break;
-    if(fp % 16 != 0)
+    if (fp % 16 != 0)
       break;
     uint64 ra = *(uint64 *)(fp - 8);
     uint64 next = *(uint64 *)(fp - 16);
     printk("  0x%lx\n", ra);
-    if(next <= fp)
+    if (next <= fp)
       break;
     fp = next;
     depth++;

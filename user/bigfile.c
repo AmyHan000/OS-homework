@@ -3,9 +3,9 @@
 #include "kernel/fcntl.h"
 #include "user/user.h"
 
-#define CHUNK  1024
-#define BIG    (300 * 1024)   // above the legacy 268KB limit
-#define REUSE  (800 * 1024)   // must fit only if the deleted file freed blocks
+#define CHUNK 1024
+#define BIG   (300 * 1024) // above the legacy 268KB limit
+#define REUSE (800 * 1024) // must fit only if the deleted file freed blocks
 
 static char buf[CHUNK];
 
@@ -14,14 +14,14 @@ write_pattern(int fd, int nbytes, int seed)
 {
   int off = 0;
 
-  while(off < nbytes){
+  while (off < nbytes) {
     int m = nbytes - off;
-    if(m > CHUNK)
+    if (m > CHUNK)
       m = CHUNK;
-    for(int j = 0; j < m; j++)
+    for (int j = 0; j < m; j++)
       buf[j] = (seed + off + j) & 0xff;
     int n = write(fd, buf, m);
-    if(n != m){
+    if (n != m) {
       printf("write failed at %d (got %d)\n", off, n);
       return -1;
     }
@@ -35,17 +35,17 @@ check_pattern(int fd, int nbytes, int seed)
 {
   int off = 0;
 
-  while(off < nbytes){
+  while (off < nbytes) {
     int m = nbytes - off;
-    if(m > CHUNK)
+    if (m > CHUNK)
       m = CHUNK;
     int n = read(fd, buf, m);
-    if(n != m){
+    if (n != m) {
       printf("read failed at %d (got %d)\n", off, n);
       return -1;
     }
-    for(int j = 0; j < m; j++){
-      if(buf[j] != ((seed + off + j) & 0xff)){
+    for (int j = 0; j < m; j++) {
+      if (buf[j] != ((seed + off + j) & 0xff)) {
         printf("data mismatch at %d\n", off + j);
         return -1;
       }
@@ -65,22 +65,22 @@ main(void)
 
   unlink("bigfile");
   fd = open("bigfile", O_CREATE | O_RDWR);
-  if(fd < 0){
+  if (fd < 0) {
     printf("open bigfile failed\n");
     exit(1);
   }
-  if(write_pattern(fd, BIG, 0) < 0)
+  if (write_pattern(fd, BIG, 0) < 0)
     exit(1);
   close(fd);
 
   fd = open("bigfile", O_RDONLY);
-  if(fd < 0 || check_pattern(fd, BIG, 0) < 0){
+  if (fd < 0 || check_pattern(fd, BIG, 0) < 0) {
     printf("bigfile readback failed\n");
     exit(1);
   }
   close(fd);
 
-  if(stat("bigfile", &st) < 0 || st.size != BIG)
+  if (stat("bigfile", &st) < 0 || st.size != BIG)
     printf("stat size %d (expect %d)\n", (int)st.size, BIG);
   else
     printf("bigfile size=%d ok\n", (int)st.size);
@@ -88,7 +88,7 @@ main(void)
   // normal small-file regression
   unlink("smallfile");
   fd = open("smallfile", O_CREATE | O_RDWR);
-  if(fd < 0 || write(fd, "hello", 5) != 5)
+  if (fd < 0 || write(fd, "hello", 5) != 5)
     printf("small file failed\n");
   close(fd);
   unlink("smallfile");
@@ -98,11 +98,11 @@ main(void)
   unlink("bigfile");
   unlink("reuse");
   fd = open("reuse", O_CREATE | O_RDWR);
-  if(fd < 0){
+  if (fd < 0) {
     printf("open reuse failed\n");
     exit(1);
   }
-  if(write_pattern(fd, REUSE, 1) < 0){
+  if (write_pattern(fd, REUSE, 1) < 0) {
     printf("reuse write failed (blocks not freed?)\n");
     exit(1);
   }

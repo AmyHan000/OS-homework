@@ -6,8 +6,8 @@ static int
 wait_exp(int target, int limit)
 {
   int start = uptime();
-  while(timer(TIMER_EXPIRATIONS, 0) < target){
-    if(uptime() - start > limit)
+  while (timer(TIMER_EXPIRATIONS, 0) < target) {
+    if (uptime() - start > limit)
       return -1;
   }
   return 0;
@@ -20,9 +20,9 @@ main(void)
 
   printf("timer test start\n");
 
-  if(timer(TIMER_ONESHOT, 5) < 0)
+  if (timer(TIMER_ONESHOT, 5) < 0)
     printf("one-shot: start failed\n");
-  if(wait_exp(1, 40) < 0)
+  if (wait_exp(1, 40) < 0)
     printf("one-shot: timeout\n");
   else
     printf("one-shot: expired, count=%d\n", timer(TIMER_EXPIRATIONS, 0));
@@ -30,9 +30,9 @@ main(void)
   printf("one-shot after pause: count=%d (expect 1)\n",
          timer(TIMER_EXPIRATIONS, 0));
 
-  if(timer(TIMER_PERIODIC, 3) < 0)
+  if (timer(TIMER_PERIODIC, 3) < 0)
     printf("periodic: start failed\n");
-  if(wait_exp(3, 60) < 0)
+  if (wait_exp(3, 60) < 0)
     printf("periodic: timeout\n");
   else
     printf("periodic: count=%d\n", timer(TIMER_EXPIRATIONS, 0));
@@ -43,11 +43,11 @@ main(void)
   printf("periodic after stop: %d -> %d (expect equal)\n", c, c2);
 
   pid = fork();
-  if(pid < 0){
+  if (pid < 0) {
     printf("fork failed\n");
-  } else if(pid == 0){
+  } else if (pid == 0) {
     timer(TIMER_PERIODIC, 2);
-    if(wait_exp(2, 60) < 0)
+    if (wait_exp(2, 60) < 0)
       printf("child: timeout\n");
     else
       printf("child: periodic count=%d\n", timer(TIMER_EXPIRATIONS, 0));

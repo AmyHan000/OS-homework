@@ -133,10 +133,10 @@ sys_timer(void)
   argint(0, &op);
   argint(1, &arg);
 
-  switch(op){
+  switch (op) {
   case 0:
   case 1:
-    if(arg <= 0)
+    if (arg <= 0)
       return -1;
     p->timer_interval = arg;
     p->timer_left = arg;

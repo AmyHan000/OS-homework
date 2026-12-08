@@ -14,12 +14,12 @@
 void
 timer_tick(struct proc *p)
 {
-  if(p == 0 || p->timer_left == 0)
+  if (p == 0 || p->timer_left == 0)
     return;
   p->timer_left--;
-  if(p->timer_left == 0){
+  if (p->timer_left == 0) {
     p->timer_expirations++;
-    if(p->timer_periodic)
+    if (p->timer_periodic)
       p->timer_left = p->timer_interval;
   }
 }

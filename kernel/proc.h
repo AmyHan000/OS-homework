@@ -28,10 +28,10 @@ struct mlfq_queue {
 
 // Per-CPU state.
 struct cpu {
-  struct proc *proc;      // The process running on this cpu, or null.
-  struct context context; // swtch() here to enter scheduler().
-  int noff;               // Depth of push_off() nesting.
-  int intena;             // Were interrupts enabled before push_off()?
+  struct proc *proc;              // The process running on this cpu, or null.
+  struct context context;         // swtch() here to enter scheduler().
+  int noff;                       // Depth of push_off() nesting.
+  int intena;                     // Were interrupts enabled before push_off()?
   struct mlfq_queue mlfq[NQUEUE]; // Per-CPU ready queues (MLFQ levels 0..2).
 };
 
@@ -112,10 +112,10 @@ struct proc {
   char name[16];               // Process name (debugging)
 
   // MLFQ scheduling state (Task 1, item 8).
-  int mlfq_level;              // Current queue level (0=highest, 2=lowest).
-  int ticks_used;              // Ticks consumed in the current time slice.
-  int in_queue;                // 1 if currently in a per-CPU ready queue.
-  int pending_level;           // Target level for the next enqueue, -1 = keep.
-  struct proc *next;           // Intrusive singly-linked ready-queue pointer.
-  int last_cpu;                // Last CPU this process ran on (cache affinity).
+  int mlfq_level;    // Current queue level (0=highest, 2=lowest).
+  int ticks_used;    // Ticks consumed in the current time slice.
+  int in_queue;      // 1 if currently in a per-CPU ready queue.
+  int pending_level; // Target level for the next enqueue, -1 = keep.
+  struct proc *next; // Intrusive singly-linked ready-queue pointer.
+  int last_cpu;      // Last CPU this process ran on (cache affinity).
 };

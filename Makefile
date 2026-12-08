@@ -117,10 +117,21 @@ $U/usys.o : $U/usys.S
 	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
 
 # C's task-1 test programs live under tests/<module>/ (see README.md §3).
-$U/%.o: tests/smp/%.c
+# Explicit rules (rather than a cross-directory pattern rule) so that older
+# GNU make versions (e.g. macOS's 3.81) resolve them reliably too.
+$U/rwlocktest.o: tests/smp/rwlocktest.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$U/%.o: tests/scheduler/%.c
+$U/mlfqtest.o: tests/scheduler/mlfqtest.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$U/cputest.o: tests/scheduler/cputest.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$U/affinitytest.o: tests/scheduler/affinitytest.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$U/schedstress.o: tests/scheduler/schedstress.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $U/_forktest: $U/forktest.o $(ULIB)

@@ -65,7 +65,7 @@ int refs_rc[(PHYSTOP - KERNBASE) / PGSIZE];
 // at boot and never handed to the ordinary allocator.  kalloc_super()/
 // kfree_super() manage it.  The pool sits at the top of RAM so that the
 // ordinary page range [end, superpool) stays dense.
-#define NSUPERPAGES 8 // 8 * 2MB = 16MB reserved for superpages
+#define NSUPERPAGES 8         // 8 * 2MB = 16MB reserved for superpages
 static char *superpool;       // base of the reserved region
 static uint64 superpool_used; // bitmap: bit i set => block i allocated
 static struct spinlock superlock;
@@ -74,8 +74,8 @@ static struct spinlock superlock;
 // the reference-count and superpage interfaces.
 // #define KALLOC_SELFTEST 1
 
-#define LOCAL_MAX 2048
-#define MOVE_BATCH 128
+#define LOCAL_MAX    2048
+#define MOVE_BATCH   128
 #define REFILL_BATCH 32
 
 // Physical page -> reference count index.
@@ -117,10 +117,10 @@ kinit()
     void *p = kalloc();
     if (p == 0)
       panic("selftest: kalloc");
-    int a = kref_inc(p);   // 2
-    int b = kref_get(p);   // 2
-    int c = kref_dec(p);   // 1
-    kfree(p);              // 0 -> returned to free list
+    int a = kref_inc(p); // 2
+    int b = kref_get(p); // 2
+    int c = kref_dec(p); // 1
+    kfree(p);            // 0 -> returned to free list
     printk("kalloc selftest: refs inc=%d get=%d dec=%d\n", a, b, c);
 
     void *sp = kalloc_super();

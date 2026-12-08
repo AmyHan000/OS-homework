@@ -262,5 +262,6 @@ struct kshare_hdr {
 | 日期 | 版本 | 变更 | 负责人 |
 |---|---|---|---|
 | 2026-12-08 | v1 | 建立基线；冻结系统调用区间、物理页接口、`proc`/Trap 钩子、共享查询格式、文件归属与分支规则 | 基线维护者 |
+| 2026-12-08 | v2 | C 模块（韩蕙羽）：登记 `SYS_setmlfq/getcpuid/getlevel/rwinc/rwget`（40–44）；实现 per-CPU 分配器、`kref_*`/`kalloc_super` 超级页接口、读写锁、多核 MLFQ；新增 `tests/smp`、`tests/scheduler` 与测试日志 | 韩蕙羽 |
 
 接口变更流程：先更新本 README 的登记表/约定，再通知 A/B/C；涉及 syscall 由 A 核对，涉及 Makefile 由 C 合并，涉及文件系统由 D 处理。未登记的接口不作为合并依据。

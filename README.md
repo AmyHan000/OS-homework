@@ -1,0 +1,254 @@
+# xv6 OS 期末任务一：集成基线
+
+本仓库是《操作系统设计与实践》期末任务一的小组 OS 工程基线，基于 MIT `xv6-riscv`。用于集成九项任务并完成验收展示。
+
+- 任务一：目录/编译/注释、系统调用测试与管理、内存管理、Trap 工具、COW、多核分配与读写锁、MLFQ、大文件与符号链接（本仓库）。
+- 任务二：Tulip 驱动与 UDP 接收；源码放在本地 `D:\OS Finallab\task 2`，**不进入本仓库**。
+- 报告：按 `2026期末实验报告模板.docx`；任务一写入 `2.3.5 任务五：OS集成`（测试及结果、分析）；个人任务写入 `2.3.1–2.3.4`。
+
+## 1. 版本基线
+
+- 上游：`https://github.com/mit-pdos/xv6-riscv.git`
+- 上游分支：`riscv`
+- 上游 commit：`fa2ddcb7ca87a77af579380a6eafd5aff163b44f`（2026-10-30）
+- 本仓库 `main`：由上述 commit 初始化，后续只接收集成结果。
+- `upstream` remote 仅用于核对，不向上游推送；`origin` 为小组 GitHub 仓库。
+
+## 2. 环境与构建
+
+目标环境：WSL2 + Ubuntu 24.04；QEMU ≥ 7.2；RISC-V GCC。
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git build-essential gdb-multiarch qemu-system-misc \
+  gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu python3
+qemu-system-riscv64 --version
+riscv64-linux-gnu-gcc --version
+```
+
+```bash
+make clean
+make qemu
+```
+
+- 退出 QEMU：`Ctrl+A`，再按 `X`。
+- 当前状态（2026-12-08）：WSL2、QEMU、RISC-V 工具链尚未安装，`make qemu` 尚未验证；安装后更新本节。
+- `Makefile` 已包含 `-fno-omit-frame-pointer`，Backtrace 不需要再改该选项。
+- 本仓库不提交构建产物；上游 `.gitignore` 已覆盖 `*.o`、`*.d`、`*.img`、`kernel/kernel`、`user/usys.S` 等。
+
+## 3. 目录结构
+
+```text
+OS-homework/
+├── kernel/          # xv6 内核
+├── user/            # 用户程序与系统调用入口
+├── mkfs/            # 文件系统镜像工具
+├── tests/           # 各模块测试程序
+│   ├── syscall/ memory/ cow/ smp/ scheduler/
+│   ├── trap/ filesystem/ integration/
+├── records/         # 成员分工、接口约定、集成测试记录
+├── results/         # 测试日志与截图（只放必要文件）
+├── README.md        # 本项目说明与接口约定（本文件）
+├── README           # 上游原始 README，保留
+└── Makefile
+```
+
+- 新增文件/测试程序由各模块负责人添加；`Makefile` 的 `UPROGS` 由 C 统一合并。
+- 不重构上游已有模块；新增代码在必要位置加注释。
+
+## 4. 分支与协作
+
+分支：
+
+```text
+main
+├── feature/A-syscall
+├── feature/B-memory-cow
+├── feature/C-smp
+└── feature/D-trap-fs
+```
+
+规则：
+
+- 每人只在自己的功能分支修改；`main` 只接收集成结果。
+- 每完成一个相对独立的功能就提交；提交信息写清模块和内容，例如 `feat(trap): add backtrace`。
+- 不提交构建产物、缓存、个人配置、无关大文件。
+- 不未经确认改写公共文件；公共文件修改先在 README 登记并通知相关成员。
+- 合并前确认自己的修改已提交；不要让所有人直接向 `main` 提交。
+- 冲突不要直接选择“保留当前/接受传入”；由涉及成员共同确认，C 完成合并。
+- 合并顺序：先合修改范围独立的模块，再逐项处理公共文件冲突；合并后统一编译、启动和全量测试。
+
+## 5. 文件归属与冲突
+
+| 文件/区域 | 归属 | 说明 |
+|---|---|---|
+| `kernel/syscall.h`、`syscall.c`、`user/usys.pl`、`user/user.h` | A 汇总 | 各模块添加自己的编号/声明/入口；A 核对编号与分发 |
+| `kernel/proc.h`、`proc.c` | A/C/D | 新增字段先登记；C 负责 MLFQ；A 负责跟踪/沙箱；D 负责定时器 |
+| `kernel/trap.c` | C/D | C 的调度钩子与 D 的定时器钩子；调用顺序见 §8 |
+| `kernel/vm.c`、`kalloc.c` | B/C | C 实现物理页分配与引用计数核心接口；B 使用接口实现超级页与查询 |
+| `kernel/fs.c`、`fs.h`、`file.h`、`stat.h`、`sysfile.c` | D | 大文件、符号链接 |
+| `Makefile` | C | 统一合并新增文件、`UPROGS` 和编译配置 |
+| `README.md` | 基线维护者 | 接口变更先改本文件，再改代码 |
+| `tests/` | 各模块 | 测试程序按模块放；C 合并 Makefile 条目 |
+
+## 6. 系统调用接口
+
+### 6.1 现有编号
+
+当前 `kernel/syscall.h` 已使用 1–22；最大为 `SYS_sync = 22`。注意本版本 `SYS_pause = 13`（不是 `sleep`）。新增编号从 23 开始。
+
+### 6.2 冻结区间
+
+| 编号范围 | 模块 | 用途 |
+|---|---|---|
+| 23–31 | A | 系统调用跟踪、内核数据结构查询、可配置沙箱 |
+| 32–39 | B | 页表映射/属性查询、共享内存查询、超级页配置 |
+| 40–47 | C | 调度/分配器相关查询或测试接口（预留） |
+| 48–55 | D | Backtrace、定时器、符号链接（候选） |
+| 56–63 | 保留 | 后续扩展；使用前登记 |
+
+D 的候选入口：`SYS_backtrace`、`SYS_timer`、`SYS_symlink`。A/B/C 的具体名称由各模块在实现前登记；不得占用其他模块区间。
+
+### 6.3 新增登记表
+
+| 编号 | 名称 | 模块 | 参数 | 返回 | 状态 |
+|---|---|---|---|---|---|
+| 48 | `SYS_backtrace`（候选） | D | 无或可选深度 | 0/-1 | 预留 |
+| 49 | `SYS_timer`（候选） | D | op、周期/目标 | 0/-1 | 预留 |
+| 50 | `SYS_symlink`（候选） | D | target、path | 0/-1 | 预留 |
+| 51–55 | 预留 | D | — | — | 预留 |
+| 23–31 | 待登记 | A | 待定 | 待定 | 预留 |
+| 32–39 | 待登记 | B | 待定 | 待定 | 预留 |
+| 40–47 | 待登记 | C | 待定 | 待定 | 预留 |
+
+### 6.4 接入步骤
+
+1. 在 README 登记表补充编号、名称、参数、返回、用户入口和状态。
+2. `kernel/syscall.h` 增加 `#define SYS_xxx N`。
+3. `kernel/syscall.c` 增加 `extern uint64 sys_xxx(void);` 和 `syscalls[]` 表项。
+4. `user/usys.pl` 增加 stub；`user/user.h` 增加用户态声明。
+5. 测试程序加入 `Makefile` 的 `UPROGS`（由 C 合并）。
+6. 参数通过 `argint`/`argaddr`/`argstr` 获取；用户指针必须用 `copyin`/`copyout`/`copyinstr` 校验；错误返回 `-1`。
+7. A 核对编号、声明和分发入口；不得抢占或复用已有编号。
+
+## 7. 物理页管理接口
+
+### 7.1 现有接口
+
+- `kalloc()`：分配 1 个 4KB 页，失败返回 0；当前实现填充 0x05。
+- `kfree(void *pa)`：释放 1 个 4KB 页。
+
+### 7.2 新增约定（v1）
+
+C 实现以下接口，B 通过接口实现超级页、查询和 COW，不另行实现物理页分配器：
+
+```c
+#define SUPERPAGE_SHIFT 21
+#define SUPERPAGE_SIZE  (1UL << SUPERPAGE_SHIFT)  // 2MB
+
+void *kalloc_super(void);   // 2MB 对齐、连续；失败返回 0；内容由调用方初始化
+void  kfree_super(void *pa); // 释放 2MB 超级页
+
+int kref_inc(void *pa);     // 返回新的引用计数；非法页返回 -1
+int kref_dec(void *pa);     // 返回剩余计数；返回 0 时由调用方 kfree/kfree_super
+int kref_get(void *pa);     // 返回当前计数；非法页返回 -1
+```
+
+语义：
+
+- `kalloc()` 和 `kalloc_super()` 分配的页初始引用计数为 1。
+- `kref_*` 仅用于 `kalloc()` 分配的 4KB 页；超级页生命周期由 B 用 `kalloc_super`/`kfree_super` 管理。
+- `kfree(pa)` 只允许在引用计数为 0 时调用；计数大于 0 时应先 `kref_dec`，避免重复释放。实现可在计数异常时 `panic`。
+- 分配失败统一返回 0；调用方必须处理并向上返回错误。
+- 超级页映射要求物理地址和虚拟地址都 2MB 对齐；B 负责选择合适的用户虚拟地址和 PTE 标志。
+- B 如发现接口不足，先在 README 登记变更并与 C 确认，不得私建第二套分配器。
+
+## 8. 进程与 Trap 接口
+
+### 8.1 `struct proc` 新增字段登记
+
+| 模块 | 字段（建议） | 类型 | 用途 | 状态 |
+|---|---|---|---|---|
+| A | `trace_mask` | `uint64` | 系统调用跟踪掩码 | 预留 |
+| A | `sandbox_mask` | `uint64` | 沙箱允许/限制掩码 | 预留 |
+| C | `mlfq_level` | `int` | MLFQ 当前队列 | 预留 |
+| C | `mlfq_ticks` | `uint64` | 时间片/调度记账 | 预留 |
+| D | `timer_ticks` | `uint64` | 定时器剩余 tick | 预留 |
+| D | `timer_interval` | `uint64` | 定时器周期 | 预留 |
+| D | `timer_flags` | `uint` | 单次/周期/启用状态 | 预留 |
+
+规则：
+
+- 新字段统一追加到 `struct proc` 末尾；不重排已有字段。
+- 修改 `proc.h` 前先更新本表；A/C/D 互相确认，避免覆盖。
+- 明确字段的锁保护方式（`p->lock` 或仅当前进程访问）；跨进程访问必须加锁。
+- 字段名可按实现微调，但必须在合并前保持本表与实际代码一致。
+
+### 8.2 时钟中断、定时器与调度钩子
+
+当前 `kernel/trap.c`：`clockintr()` 在 CPU0 增加全局 `ticks`；`usertrap()` 和 `kerneltrap()` 在 `which_dev == 2` 时调用 `yield()`。
+
+约定在两条 trap 路径的 `yield()` 之前插入：
+
+```c
+if (which_dev == 2) {
+    timer_tick(p);   // D 实现，允许 p == 0
+    sched_tick(p);   // C 实现，允许 p == 0
+    yield();
+}
+```
+
+- 顺序固定为：定时器 → 调度记账 → `yield`。
+- `timer_tick`、`sched_tick` 只做短操作，不得睡眠/阻塞；可更新计数、状态和 `wakeup`。
+- `timer_tick` 放在 `timer.c`（D），`sched_tick` 放在 `proc.c`（C）；`trap.c` 只加调用，C/D 共同确认；两个原型加入 `kernel/defs.h`。
+- 全局计时使用 `ticks`；每进程计时使用 `p` 的登记字段。
+- Backtrace 通过帧指针链回溯；`Makefile` 已开启 `-fno-omit-frame-pointer`，无需新增编译选项。
+
+## 9. 内存共享查询接口
+
+### 9.1 目标与边界
+
+- B 实现“基于内存共享的内核数据结构查询”：内核把只读快照映射到用户地址空间，用户直接读取。
+- A 的“内核数据结构查询”走系统调用 `copyout`，不做共享映射；两者功能边界不重叠。
+
+### 9.2 约定（v1）
+
+- syscall（B 区间）返回用户态只读映射地址和长度；具体名称/编号由 B 在登记表登记。
+- 首版单页（4096 字节）快照；超出时按页扩展，并提升 `version`。
+- 头部格式：
+
+```c
+#define KSHARE_MAGIC 0x4B534852UL  // "KSHR"
+
+struct kshare_hdr {
+    uint64 magic;    // KSHARE_MAGIC
+    uint32 version;  // 1
+    uint32 type;     // 查询类型
+    uint64 len;      // payload 字节数
+    uint64 seq;      // 快照序号
+};
+```
+
+- payload 紧随头部；具体类型和字段由 B 文档化，长度必须校验。
+- 映射 PTE 只允许 `PTE_V | PTE_R | PTE_U`，禁止 `PTE_W`；用户态不能修改内核数据。
+- 内核在锁保护下生成一致快照后再映射；不得把用户可写的共享页直接暴露。
+- 释放：显式 syscall 解除映射并释放；进程退出时自动清理；避免重复释放。
+- 数据格式变更时提升 `version`，并在 README 登记。
+
+## 10. 报告与交付约定
+
+- 报告模板：`2026期末实验报告模板.docx`。
+- `2.3.1–2.3.4`：组内个人任务（对应 PPT 任务 2–5，具体顺序组内确认），每节写原理分析、设计与实现、测试及结果、分析。
+- `2.3.5 任务五：OS集成`：任务一集成，只写测试及结果、分析；汇总九项任务的测试结果与截图。
+- 报告格式：宋体小 4、行距固定 23 磅、字符间距标准；统一术语、图号；描述与代码一致。
+- 命名：`x组-操作系统期末实验报告`；以组提交报告和代码。
+- 最终交付包按 `Final_Submission/` 结构整理：`source/`、`tests/`、`results/`、`report/`、`records/`、`README.md`。
+- 任务二代码在最终包中单列，不推送到本仓库。
+
+## 11. 变更记录
+
+| 日期 | 版本 | 变更 | 负责人 |
+|---|---|---|---|
+| 2026-12-08 | v1 | 建立基线；冻结系统调用区间、物理页接口、`proc`/Trap 钩子、共享查询格式、文件归属与分支规则 | 基线维护者 |
+
+接口变更流程：先更新本 README 的登记表/约定，再通知 A/B/C；涉及 syscall 由 A 核对，涉及 Makefile 由 C 合并，涉及文件系统由 D 处理。未登记的接口不作为合并依据。

@@ -43,3 +43,8 @@ entry("sbrk");
 entry("pause");
 entry("uptime");
 entry("sync");
+entry("setmlfq");
+entry("getcpuid");
+entry("getlevel");
+entry("rwinc");
+entry("rwget");

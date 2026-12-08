@@ -37,6 +37,11 @@ trapinithart(void)
 uint64
 usertrap(void)
 {
+  // Periodically boost this CPU's lower-priority queues (MLFQ anti-starvation).
+  // NOTE for integration: D's timer_tick(p) hook, when merged, belongs in the
+  // timer branch below, immediately before sched_tick(p) (README.md §8.2).
+  sched_boost();
+
   int which_dev = 0;
 
   if ((r_sstatus() & SSTATUS_SPP) != 0)
@@ -81,9 +86,11 @@ usertrap(void)
   if (killed(p))
     kexit(-1);
 
-  // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2)
+  // give up the CPU if this is a timer interrupt; charge the MLFQ tick first.
+  if (which_dev == 2) {
+    sched_tick(myproc());
     yield();
+  }
 
   prepare_return();
 
@@ -153,9 +160,11 @@ kerneltrap()
     panic("kerneltrap");
   }
 
-  // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2 && myproc() != 0)
+  // give up the CPU if this is a timer interrupt; charge the MLFQ tick first.
+  if (which_dev == 2 && myproc() != 0) {
+    sched_tick(myproc());
     yield();
+  }
 
   // the yield() may have caused some traps to occur,
   // so restore trap registers for use by kernelvec.S's sepc instruction.

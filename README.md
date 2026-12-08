@@ -121,7 +121,12 @@ D 的候选入口：`SYS_backtrace`、`SYS_timer`、`SYS_symlink`。A/B/C 的具
 | 51–55 | 预留 | D | — | — | 预留 |
 | 23–31 | 待登记 | A | 待定 | 待定 | 预留 |
 | 32–39 | 待登记 | B | 待定 | 待定 | 预留 |
-| 40–47 | 待登记 | C | 待定 | 待定 | 预留 |
+| 40 | `SYS_setmlfq` | C | level | 0/-1 | 已实现 |
+| 41 | `SYS_getcpuid` | C | 无 | cpuid | 已实现 |
+| 42 | `SYS_getlevel` | C | 无 | level | 已实现 |
+| 43 | `SYS_rwinc` | C | 无 | 0 | 已实现 |
+| 44 | `SYS_rwget` | C | 无 | counter | 已实现 |
+| 45–47 | 预留 | C | — | — | 预留 |
 
 ### 6.4 接入步骤
 
@@ -152,7 +157,7 @@ void *kalloc_super(void);   // 2MB 对齐、连续；失败返回 0；内容由�
 void  kfree_super(void *pa); // 释放 2MB 超级页
 
 int kref_inc(void *pa);     // 返回新的引用计数；非法页返回 -1
-int kref_dec(void *pa);     // 返回剩余计数；返回 0 时由调用方 kfree/kfree_super
+int kref_dec(void *pa);     // 返回剩余计数；归零时由 kref_dec 自身回收页面
 int kref_get(void *pa);     // 返回当前计数；非法页返回 -1
 ```
 
@@ -160,7 +165,8 @@ int kref_get(void *pa);     // 返回当前计数；非法页返回 -1
 
 - `kalloc()` 和 `kalloc_super()` 分配的页初始引用计数为 1。
 - `kref_*` 仅用于 `kalloc()` 分配的 4KB 页；超级页生命周期由 B 用 `kalloc_super`/`kfree_super` 管理。
-- `kfree(pa)` 只允许在引用计数为 0 时调用；计数大于 0 时应先 `kref_dec`，避免重复释放。实现可在计数异常时 `panic`。
+- `kfree(pa)` 与 `kref_dec(pa)` 都表示“释放一个引用”：计数减 1，归零时页面才回到空闲链表；计数异常（下溢）时 `panic`（`kref_dec` 返回 -1）。
+- 共享页应使用 `kref_inc()` 增加引用，用 `kref_dec()` 逐个释放；`kref_dec()` 归零时已自行回收，调用方不要再调用 `kfree()`。
 - 分配失败统一返回 0；调用方必须处理并向上返回错误。
 - 超级页映射要求物理地址和虚拟地址都 2MB 对齐；B 负责选择合适的用户虚拟地址和 PTE 标志。
 - B 如发现接口不足，先在 README 登记变更并与 C 确认，不得私建第二套分配器。
@@ -173,8 +179,12 @@ int kref_get(void *pa);     // 返回当前计数；非法页返回 -1
 |---|---|---|---|---|
 | A | `trace_mask` | `uint64` | 系统调用跟踪掩码 | 预留 |
 | A | `sandbox_mask` | `uint64` | 沙箱允许/限制掩码 | 预留 |
-| C | `mlfq_level` | `int` | MLFQ 当前队列 | 预留 |
-| C | `mlfq_ticks` | `uint64` | 时间片/调度记账 | 预留 |
+| C | `mlfq_level` | `int` | MLFQ 当前队列（0–2） | 已实现 |
+| C | `ticks_used` | `int` | 当前时间片已用 tick | 已实现 |
+| C | `in_queue` | `int` | 是否在就绪队列中 | 已实现 |
+| C | `pending_level` | `int` | 下次入队目标层级（-1 不变） | 已实现 |
+| C | `next` | `struct proc *` | 就绪队列内嵌链表指针 | 已实现 |
+| C | `last_cpu` | `int` | 上次运行的 CPU（缓存亲和） | 已实现 |
 | D | `timer_ticks` | `uint64` | 定时器剩余 tick | 预留 |
 | D | `timer_interval` | `uint64` | 定时器周期 | 预留 |
 | D | `timer_flags` | `uint` | 单次/周期/启用状态 | 预留 |

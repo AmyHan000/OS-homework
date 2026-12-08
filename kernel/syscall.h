@@ -21,3 +21,10 @@
 #define SYS_mkdir  20
 #define SYS_close  21
 #define SYS_sync   22
+
+// C's frozen range: 40-47 (scheduling / allocator related).
+#define SYS_setmlfq   40 // set caller's MLFQ level (testing aid)
+#define SYS_getcpuid  41 // id of the CPU currently running the caller
+#define SYS_getlevel  42 // caller's current MLFQ level
+#define SYS_rwinc     43 // reader-writer lock demo: writer-side increment
+#define SYS_rwget     44 // reader-writer lock demo: reader-side read

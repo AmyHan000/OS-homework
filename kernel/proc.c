@@ -56,6 +56,13 @@ procinit(void)
     p->state = UNUSED;
     p->kstack = KSTACK((int)(p - proc));
   }
+  // Initialize each CPU's per-CPU MLFQ ready queues.
+  for (int c = 0; c < NCPU; c++) {
+    for (int i = 0; i < NQUEUE; i++) {
+      initlock(&cpus[c].mlfq[i].lock, "mlfq");
+      cpus[c].mlfq[i].head = cpus[c].mlfq[i].tail = 0;
+    }
+  }
 }
 
 // Must be called with interrupts disabled,
@@ -125,6 +132,14 @@ found:
   p->pid = allocpid();
   p->state = USED;
 
+  // Initialize MLFQ scheduling state (Task 1, item 8).
+  p->mlfq_level = 0;
+  p->ticks_used = 0;
+  p->in_queue = 0;
+  p->pending_level = -1;
+  p->next = 0;
+  p->last_cpu = cpuid();
+
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
     freeproc(p);
@@ -147,6 +162,155 @@ found:
   p->context.sp = p->kstack + PGSIZE;
 
   return p;
+}
+
+// ---- MLFQ scheduling (Task 1, item 8) -------------------------------------
+
+// Append p to the tail of CPU `cpu`'s ready queue at MLFQ level `level`.
+// Caller must hold p->lock (or otherwise guarantee p is not being moved).
+//
+// enqueue does NOT reset ticks_used: a process is re-enqueued on every timer
+// tick by yield(), so clearing the counter here would prevent it from ever
+// reaching the 2/4/8-tick slice.  Callers that start a fresh quantum (slice
+// expiry, wakeup, periodic boost) reset ticks_used explicitly.
+void
+enqueue(struct proc *p, int level, int cpu)
+{
+  struct mlfq_queue *q = &cpus[cpu].mlfq[level];
+  acquire(&q->lock);
+  p->mlfq_level = level;
+  p->in_queue = 1;
+  p->next = 0;
+  if (q->tail) {
+    q->tail->next = p;
+    q->tail = p;
+  } else {
+    q->head = q->tail = p;
+  }
+  release(&q->lock);
+}
+
+// Pop the head of CPU `cpu`'s highest-priority non-empty queue (Q0 > Q1 > Q2).
+// Returns the process, or 0 if this CPU's queues are all empty.
+static struct proc *
+dequeue_local(int cpu)
+{
+  for (int l = 0; l < NQUEUE; l++) {
+    struct mlfq_queue *q = &cpus[cpu].mlfq[l];
+    acquire(&q->lock);
+    struct proc *p = q->head;
+    if (p) {
+      q->head = p->next;
+      if (q->head == 0)
+        q->tail = 0;
+      p->next = 0;
+      p->in_queue = 0;
+      release(&q->lock);
+      return p;
+    }
+    release(&q->lock);
+  }
+  return 0;
+}
+
+// Pop the tail of CPU `cpu`'s ready queue at MLFQ level `level`.
+// Returns the process, or 0 if that queue is empty.
+static struct proc *
+dequeue_tail(int cpu, int level)
+{
+  struct mlfq_queue *q = &cpus[cpu].mlfq[level];
+  acquire(&q->lock);
+  struct proc *p = q->tail;
+  if (p == 0) {
+    release(&q->lock);
+    return 0;
+  }
+  if (q->head == p) {
+    // Only one element.
+    q->head = q->tail = 0;
+  } else {
+    // Find the predecessor of the tail, which becomes the new tail.
+    struct proc *prev = q->head;
+    while (prev->next != p)
+      prev = prev->next;
+    prev->next = 0;
+    q->tail = prev;
+  }
+  p->next = 0;
+  p->in_queue = 0;
+  release(&q->lock);
+  return p;
+}
+
+// Work stealing: when CPU `cpu` has no local work, take a process from
+// another CPU's queues.  Prefer the tail of the lowest-priority queue (Q2
+// first) so we grab long-running work and leave short high-priority jobs
+// alone.  Only ever holds one victim queue lock at a time.
+static struct proc *
+steal(int cpu)
+{
+  for (int d = 1; d < NCPU; d++) {
+    int victim = (cpu + d) % NCPU;
+    for (int l = NQUEUE - 1; l >= 0; l--) {
+      struct proc *p = dequeue_tail(victim, l);
+      if (p)
+        return p;
+    }
+  }
+  return 0;
+}
+
+// Move every process in this CPU's Q1/Q2 back to Q0 to prevent starvation.
+// Runs on the local CPU only: each CPU periodically boosts its own queues.
+void
+boost_all(void)
+{
+  int cpu = cpuid();
+  for (int l = 1; l < NQUEUE; l++) {
+    struct mlfq_queue *q = &cpus[cpu].mlfq[l];
+    acquire(&q->lock);
+    struct proc *p = q->head;
+    q->head = q->tail = 0;
+    release(&q->lock);
+    while (p) {
+      struct proc *nxt = p->next;
+      p->next = 0;
+      p->ticks_used = 0; // fresh quantum after the boost
+      enqueue(p, 0, cpu);
+      p = nxt;
+    }
+  }
+}
+
+// Charge one timer tick to the process and, when its 2/4/8-tick slice is
+// exhausted, remember the demotion target.  yield() applies pending_level.
+// Called by trap.c on a timer interrupt (D inserts timer_tick() before it).
+void
+sched_tick(struct proc *p)
+{
+  if (p == 0)
+    return;
+
+  acquire(&p->lock);
+  p->ticks_used++;
+  int slice = (p->mlfq_level == 0) ? 2 : (p->mlfq_level == 1) ? 4 : 8;
+  if (p->ticks_used >= slice)
+    p->pending_level = (p->mlfq_level < 2) ? p->mlfq_level + 1 : 2;
+  release(&p->lock);
+}
+
+// Periodically (every 100 global ticks) boost this CPU's lower queues to Q0
+// to avoid starvation.  Cheap enough to call from every user trap.
+void
+sched_boost(void)
+{
+  static uint last_boost[NCPU];
+  int c = cpuid();
+
+  if (ticks - last_boost[c] >= 100) {
+    last_boost[c] = ticks;
+    boost_all();
+  }
 }
 
 // free a proc structure and the data hanging from it,
@@ -226,6 +390,7 @@ userinit(void)
   p->cwd = namei("/");
 
   p->state = RUNNABLE;
+  enqueue(p, 0, cpuid());
 
   release(&p->lock);
 }
@@ -299,6 +464,7 @@ kfork(void)
 
   acquire(&np->lock);
   np->state = RUNNABLE;
+  enqueue(np, 0, cpuid());
   release(&np->lock);
 
   return pid;
@@ -430,40 +596,29 @@ scheduler(void)
 {
   struct proc *p;
   struct cpu *c = mycpu();
+  int cpu = cpuid();
 
   c->proc = 0;
   for (;;) {
-    // The most recent process to run may have had interrupts
-    // turned off; enable them to avoid a deadlock if all
-    // processes are waiting. Then turn them back off
-    // to avoid a possible race between an interrupt
-    // and wfi.
+    // Ensure interrupts are enabled so wfi() can be woken by the timer.
     intr_on();
-    intr_off();
 
-    int found = 0;
-    for (p = proc; p < &proc[NPROC]; p++) {
+    // Prefer this CPU's local MLFQ queues; if all empty, steal from another.
+    p = dequeue_local(cpu);
+    if (p == 0)
+      p = steal(cpu);
+    if (p) {
       acquire(&p->lock);
-      if (p->state == RUNNABLE) {
-        // Switch to chosen process.  It is the process's job
-        // to release its lock and then reacquire it
-        // before jumping back to us.
-        p->state = RUNNING;
-        c->proc = p;
-        swtch(&c->context, &p->context);
+      p->state = RUNNING;
+      p->last_cpu = cpu;
+      c->proc = p;
+      swtch(&c->context, &p->context);
 
-        // Don't re-enable interrupts on release.
-        mycpu()->intena = 0;
-
-        // Process is done running for now.
-        // It should have changed its p->state before coming back.
-        c->proc = 0;
-        found = 1;
-      }
+      // Process returned to us; it changed p->state before coming back.
+      c->proc = 0;
       release(&p->lock);
-    }
-    if (found == 0) {
-      // nothing to run; stop running on this core until an interrupt.
+    } else {
+      // Nothing to run on this core: stop until the next interrupt.
       asm volatile("wfi");
     }
   }
@@ -502,7 +657,14 @@ yield(void)
 {
   struct proc *p = myproc();
   acquire(&p->lock);
+  // A pending_level was set by the timer interrupt when the quantum expired;
+  // move to that level and start a fresh slice there.
+  int target = (p->pending_level >= 0) ? p->pending_level : p->mlfq_level;
+  if (p->pending_level >= 0)
+    p->ticks_used = 0;
+  p->pending_level = -1;
   p->state = RUNNABLE;
+  enqueue(p, target, cpuid());
   sched();
   release(&p->lock);
 }
@@ -588,6 +750,8 @@ wakeup(void *chan)
       // go to sleep, also set it back to RUNNING.
       if (p->state == SLEEPING) {
         p->state = RUNNABLE;
+        p->ticks_used = 0; // fresh quantum on wakeup
+        enqueue(p, p->mlfq_level, p->last_cpu);
       }
     }
     release(&p->lock);
@@ -612,6 +776,8 @@ kkill(int pid)
       if (p->state == SLEEPING) {
         // Wake process from sleep().
         p->state = RUNNABLE;
+        p->ticks_used = 0;
+        enqueue(p, p->mlfq_level, p->last_cpu);
       }
       release(&p->lock);
       return 0;

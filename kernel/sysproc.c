@@ -110,3 +110,43 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+// MLFQ: set the caller's desired scheduling level (0..2) and yield so the
+// change takes effect immediately.  Used by mlfqtest to place a process in a
+// specific queue; the scheduler then demotes/boosts it normally.
+uint64
+sys_setmlfq(void)
+{
+  int level;
+  argint(0, &level);
+  if (level < 0 || level > NQUEUE - 1)
+    return -1;
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  p->pending_level = level;
+  release(&p->lock);
+  yield();
+  return 0;
+}
+
+// Return the id of the CPU the calling process is currently running on.
+// Used by user-space tests to observe per-CPU scheduling / work stealing.
+uint64
+sys_getcpuid(void)
+{
+  return cpuid();
+}
+
+// Return the caller's current MLFQ level (0 = highest priority).
+// Used by user-space tests to observe demotion and periodic boost.
+uint64
+sys_getlevel(void)
+{
+  struct proc *p = myproc();
+  int level;
+
+  acquire(&p->lock);
+  level = p->mlfq_level;
+  release(&p->lock);
+  return level;
+}

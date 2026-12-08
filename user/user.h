@@ -25,6 +25,12 @@ char *sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 int sync(void);
+// C's task-1 interfaces (syscall numbers 40-44).
+int setmlfq(int level);
+int getcpuid(void);
+int getlevel(void);
+int rwinc(void);
+int rwget(void);
 
 // ulib.c
 int stat(const char *, struct stat *);

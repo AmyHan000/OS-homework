@@ -57,9 +57,20 @@ void            itrunc(struct inode*);
 void            ireclaim(int);
 
 // kalloc.c
+#define SUPERPAGE_SHIFT 21
+#define SUPERPAGE_SIZE  (1UL << SUPERPAGE_SHIFT) // 2MB
+
 void*           kalloc(void);
 void            kfree(void *);
 void            kinit(void);
+void*           kalloc_super(void);
+void            kfree_super(void *);
+int             kref_inc(void *);
+int             kref_dec(void *);
+int             kref_get(void *);
+
+// rwlock.c
+void            rwlock_init(void);
 
 // log.c
 void            initlog(int, struct superblock*);
@@ -103,6 +114,11 @@ void            yield(void);
 int             either_copyout(int user_dst, uint64 dst, void *src, uint64 len);
 int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void            procdump(void);
+// MLFQ scheduling (Task 1, item 8).
+void            enqueue(struct proc*, int, int);
+void            boost_all(void);
+void            sched_tick(struct proc*);
+void            sched_boost(void);
 
 // swtch.S
 void            swtch(struct context*, struct context*);

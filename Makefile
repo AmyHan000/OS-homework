@@ -9,6 +9,7 @@ OBJS = \
   $K/uart.o \
   $K/kalloc.o \
   $K/spinlock.o \
+  $K/rwlock.o \
   $K/string.o \
   $K/main.o \
   $K/vm.o \
@@ -115,6 +116,13 @@ $U/usys.S : $U/usys.pl
 $U/usys.o : $U/usys.S
 	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
 
+# C's task-1 test programs live under tests/<module>/ (see README.md §3).
+$U/%.o: tests/smp/%.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$U/%.o: tests/scheduler/%.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
 $U/_forktest: $U/forktest.o $(ULIB)
 	# forktest has less library code linked in - needs to be small
 	# in order to be able to max out the proc table.
@@ -151,6 +159,11 @@ UPROGS=\
 	$U/_forphan\
 	$U/_dorphan\
 	$U/_sync\
+	$U/_rwlocktest\
+	$U/_mlfqtest\
+	$U/_cputest\
+	$U/_affinitytest\
+	$U/_schedstress\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

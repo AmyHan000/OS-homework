@@ -32,3 +32,29 @@ usertests starting
 test forkforkfork: OK
 ALL TESTS PASSED
 $ QEMU: Terminated
+
+# second batch: copyin copyout copyinstr1 stacktest sbrkmuch sbrkfail killstatus twochildren sharedfd concreate linkunlink unlinkcwd
+$ usertests copyin
+ALL TESTS PASSED
+$ usertests copyout
+ALL TESTS PASSED
+$ usertests copyinstr1
+ALL TESTS PASSED
+$ usertests stacktest
+ALL TESTS PASSED
+$ usertests sbrkmuch
+ALL TESTS PASSED
+$ usertests sbrkfail
+ALL TESTS PASSED
+$ usertests killstatus
+ALL TESTS PASSED
+$ usertests starting
+ALL TESTS PASSED
+$ usertests starting
+ALL TESTS PASSED
+$ usertests starting
+ALL TESTS PASSED
+$ usertests starting
+ALL TESTS PASSED
+$ usertests unlinkcwd
+ALL TESTS PASSED

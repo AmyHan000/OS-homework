@@ -21,7 +21,7 @@
 ```bash
 sudo apt-get update
 sudo apt-get install -y git build-essential gdb-multiarch qemu-system-misc \
-  gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu python3
+  gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu python3 python3-pexpect
 qemu-system-riscv64 --version
 riscv64-linux-gnu-gcc --version
 ```
@@ -32,7 +32,8 @@ make qemu
 ```
 
 - 退出 QEMU：`Ctrl+A`，再按 `X`。
-- 当前状态（2026-12-08）：WSL2、QEMU、RISC-V 工具链尚未安装，`make qemu` 尚未验证；安装后更新本节。
+- 当前状态（2026-12-08）：WSL2 Ubuntu-24.04 下工具链已安装并验证（QEMU 8.2.2、riscv64-linux-gnu-gcc 13.3.0），`make qemu` 可正常启动到 shell。
+- 路径可含空格：Makefile 已对 `$(CURDIR)` 加引号（`-ffile-prefix-map='$(CURDIR)'=.`）；即使克隆到含空格目录（如 `D:\OS Finallab`），也可直接 `make qemu`，无需额外参数。
 - `Makefile` 已包含 `-fno-omit-frame-pointer`，Backtrace 不需要再改该选项。
 - 仓库使用 LF 行尾；`.gitattributes` 固定 `eol=lf`，本地建议 `git config core.autocrlf false`。
 - 本仓库不提交构建产物；上游 `.gitignore` 已覆盖 `*.o`、`*.d`、`*.img`、`kernel/kernel`、`user/usys.S` 等。

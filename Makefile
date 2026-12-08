@@ -13,6 +13,7 @@ OBJS = \
   $K/main.o \
   $K/vm.o \
   $K/proc.o \
+  $K/timer.o \
   $K/swtch.o \
   $K/trampoline.o \
   $K/trap.o \
@@ -151,6 +152,7 @@ UPROGS=\
 	$U/_forphan\
 	$U/_dorphan\
 	$U/_backtrace\
+	$U/_timer\
 	$U/_sync\
 
 fs.img: mkfs/mkfs README $(UPROGS)

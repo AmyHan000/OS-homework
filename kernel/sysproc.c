@@ -117,3 +117,41 @@ sys_backtrace(void)
   backtrace();
   return 0;
 }
+
+// timer(op, arg)
+// op 0: start one-shot with arg ticks
+// op 1: start periodic with arg ticks
+// op 2: stop
+// op 3: return expirations so far
+// op 4: return ticks remaining
+uint64
+sys_timer(void)
+{
+  int op, arg;
+  struct proc *p = myproc();
+
+  argint(0, &op);
+  argint(1, &arg);
+
+  switch(op){
+  case 0:
+  case 1:
+    if(arg <= 0)
+      return -1;
+    p->timer_interval = arg;
+    p->timer_left = arg;
+    p->timer_periodic = (op == 1);
+    p->timer_expirations = 0;
+    return 0;
+  case 2:
+    p->timer_left = 0;
+    p->timer_periodic = 0;
+    return 0;
+  case 3:
+    return p->timer_expirations;
+  case 4:
+    return p->timer_left;
+  default:
+    return -1;
+  }
+}

@@ -101,4 +101,11 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+
+  // timer tool (D): private to this process; updated only by its own
+  // syscalls and trap context, so no lock is required.
+  uint timer_interval;
+  uint timer_left;
+  uint timer_periodic;
+  uint timer_expirations;
 };

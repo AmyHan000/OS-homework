@@ -27,6 +27,14 @@ int uptime(void);
 int sync(void);
 int backtrace(void);
 
+// timer op codes
+#define TIMER_ONESHOT     0
+#define TIMER_PERIODIC    1
+#define TIMER_STOP        2
+#define TIMER_EXPIRATIONS 3
+#define TIMER_REMAINING   4
+int timer(int, int);
+
 // ulib.c
 int stat(const char *, struct stat *);
 char *strcpy(char *, const char *);

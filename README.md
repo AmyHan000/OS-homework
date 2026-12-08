@@ -175,9 +175,10 @@ int kref_get(void *pa);     // 返回当前计数；非法页返回 -1
 | A | `sandbox_mask` | `uint64` | 沙箱允许/限制掩码 | 预留 |
 | C | `mlfq_level` | `int` | MLFQ 当前队列 | 预留 |
 | C | `mlfq_ticks` | `uint64` | 时间片/调度记账 | 预留 |
-| D | `timer_ticks` | `uint64` | 定时器剩余 tick | 预留 |
-| D | `timer_interval` | `uint64` | 定时器周期 | 预留 |
-| D | `timer_flags` | `uint` | 单次/周期/启用状态 | 预留 |
+| D | `timer_interval` | `uint` | 定时器周期/初值 | 已登记 |
+| D | `timer_left` | `uint` | 剩余 tick | 已登记 |
+| D | `timer_periodic` | `uint` | 单次(0)/周期(1) | 已登记 |
+| D | `timer_expirations` | `uint` | 到期次数 | 已登记 |
 
 规则：
 

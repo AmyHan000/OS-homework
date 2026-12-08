@@ -96,6 +96,7 @@ void            scheduler(void) __attribute__((noreturn));
 void            sched(void);
 void            sleep_prepare(void*);
 void            backtrace(void);
+void            timer_tick(struct proc*);
 void            sleep(void);
 void            userinit(void);
 int             kwait(uint64);

@@ -46,7 +46,8 @@
 - 测试（`user/symlink.c`）：相对链接、绝对链接、相对父目录解析、中间目录链接、悬空、环路、`O_NOFOLLOW`（链接失败/普通文件成功）、普通路径回归，全部通过。
 - 日志：`results/filesystem/symlink.log`。
 
-## 5. 待办
+## 5. 状态与待办
 
-- Trap/文件系统阶段截图待补拍。
-- 报告素材：`results/trap/`、`results/filesystem/`；集成与报告后续统一处理。
+- 截图已归档：`results/trap/backtrace.png`、`timer.png`、`results/filesystem/bigfile.png`、`symlink.png`。
+- D 分支已推送（`fe9eb8c`）；待 C 合并并跑全量编译/`usertests`。
+- 报告 D 部分已生成：`Final_Submission/report/D负责部分-实验报告.docx`（13 页、9 图）。

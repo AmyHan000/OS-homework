@@ -97,7 +97,7 @@ main
 
 ### 6.1 现有编号
 
-当前 `kernel/syscall.h` 已使用 1–22；最大为 `SYS_sync = 22`。注意本版本 `SYS_pause = 13`（不是 `sleep`）。新增编号从 23 开始。
+基线系统调用占用 1–22，`SYS_pause = 13`，`SYS_sync = 22`。成员 A 阶段 1 登记 24 和 26，23 保持空闲。
 
 ### 6.2 冻结区间
 
@@ -119,7 +119,11 @@ D 的候选入口：`SYS_backtrace`、`SYS_timer`、`SYS_symlink`。A/B/C 的具
 | 49 | `SYS_timer`（候选） | D | op、周期/目标 | 0/-1 | 预留 |
 | 50 | `SYS_symlink`（候选） | D | target、path | 0/-1 | 预留 |
 | 51–55 | 预留 | D | — | — | 预留 |
-| 23–31 | 待登记 | A | 待定 | 待定 | 预留 |
+| 23 | — | A | — | — | 空闲 |
+| 24 | `SYS_trace` | A | `uint64 mask` | 0/-1 | 已实现 |
+| 25 | 待登记 | A | — | — | 预留 |
+| 26 | `SYS_sandbox` | A | `int mode, uint64 mask` | 0/-1 | 已实现 |
+| 27–31 | 待登记 | A | — | — | 预留 |
 | 32–39 | 待登记 | B | 待定 | 待定 | 预留 |
 | 40–47 | 待登记 | C | 待定 | 待定 | 预留 |
 
@@ -171,8 +175,8 @@ int kref_get(void *pa);     // 返回当前计数；非法页返回 -1
 
 | 模块 | 字段（建议） | 类型 | 用途 | 状态 |
 |---|---|---|---|---|
-| A | `trace_mask` | `uint64` | 系统调用跟踪掩码 | 预留 |
-| A | `sandbox_mask` | `uint64` | 沙箱允许/限制掩码 | 预留 |
+| A | `trace_mask` | `uint64` | 系统调用跟踪掩码 | 已实现 |
+| A | `sandbox_deny_mask` | `uint64` | 沙箱拒绝掩码 | 已实现 |
 | C | `mlfq_level` | `int` | MLFQ 当前队列 | 预留 |
 | C | `mlfq_ticks` | `uint64` | 时间片/调度记账 | 预留 |
 | D | `timer_ticks` | `uint64` | 定时器剩余 tick | 预留 |

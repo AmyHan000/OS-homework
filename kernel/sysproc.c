@@ -5,6 +5,7 @@
 #include "memlayout.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "procinfo.h"
 #include "vm.h"
 
 uint64
@@ -109,4 +110,27 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+uint64
+sys_procinfo(void)
+{
+  int pid;
+  uint64 addr;
+  struct procinfo info;
+  struct proc *p = myproc();
+
+  argint(0, &pid);
+  argaddr(1, &addr);
+  if (pid < 0 || addr == 0)
+    return -1;
+  if (addr >= p->sz || sizeof(info) > p->sz - addr)
+    return -1;
+  if (pid == 0)
+    pid = p->pid;
+
+  memset(&info, 0, sizeof(info));
+  if (proc_snapshot(pid, &info) < 0)
+    return -1;
+  return copyout(p->pagetable, p->sz, addr, (char *)&info, sizeof(info));
 }

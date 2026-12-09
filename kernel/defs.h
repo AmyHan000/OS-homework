@@ -5,6 +5,7 @@ struct file;
 struct inode;
 struct pipe;
 struct proc;
+struct procinfo;
 struct spinlock;
 struct sleeplock;
 struct stat;
@@ -79,6 +80,7 @@ void            panic(char*) __attribute__((noreturn));
 void            printkinit(void);
 
 // proc.c
+int             proc_snapshot(int, struct procinfo *);
 int             cpuid(void);
 void            kexit(int);
 int             kfork(void);

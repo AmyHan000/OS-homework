@@ -21,3 +21,6 @@
 #define SYS_mkdir  20
 #define SYS_close  21
 #define SYS_sync   22
+#define SYS_trace  24
+#define SYS_procinfo 25
+#define SYS_sandbox 26

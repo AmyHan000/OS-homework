@@ -5,6 +5,8 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "syscall.h"
+#include "syscall_dispatch.h"
+#include "sandbox.h"
 #include "defs.h"
 
 // Fetch the uint64 at addr from the current process.
@@ -103,59 +105,112 @@ extern uint64 sys_link(void);
 extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
 extern uint64 sys_sync(void);
+extern uint64 sys_procinfo(void);
+
+// C's scheduling / allocator query interfaces (numbers 40-44).
 extern uint64 sys_setmlfq(void);
 extern uint64 sys_getcpuid(void);
 extern uint64 sys_getlevel(void);
 extern uint64 sys_rwinc(void);
 extern uint64 sys_rwget(void);
 
-// An array mapping syscall numbers from syscall.h
-// to the function that handles the system call.
-static uint64 (*syscalls[])(void) = {
-  // clang-format off
-  [SYS_fork]    = sys_fork,
-  [SYS_exit]    = sys_exit,
-  [SYS_wait]    = sys_wait,
-  [SYS_pipe]    = sys_pipe,
-  [SYS_read]    = sys_read,
-  [SYS_kill]    = sys_kill,
-  [SYS_exec]    = sys_exec,
-  [SYS_fstat]   = sys_fstat,
-  [SYS_chdir]   = sys_chdir,
-  [SYS_dup]     = sys_dup,
-  [SYS_getpid]  = sys_getpid,
-  [SYS_sbrk]    = sys_sbrk,
-  [SYS_pause]   = sys_pause,
-  [SYS_uptime]  = sys_uptime,
-  [SYS_open]    = sys_open,
-  [SYS_write]   = sys_write,
-  [SYS_mknod]   = sys_mknod,
-  [SYS_unlink]  = sys_unlink,
-  [SYS_link]    = sys_link,
-  [SYS_mkdir]   = sys_mkdir,
-  [SYS_close]   = sys_close,
-  [SYS_sync]    = sys_sync,
-  [SYS_setmlfq]  = sys_setmlfq,
-  [SYS_getcpuid] = sys_getcpuid,
-  [SYS_getlevel] = sys_getlevel,
-  [SYS_rwinc]    = sys_rwinc,
-  [SYS_rwget]    = sys_rwget,
-  // clang-format on
+static uint64 sys_trace(void);
+static uint64 sys_sandbox(void);
+
+// Keep the handler and its trace name in the same table entry.
+#define SYSCALL(name) [SYS_##name] = {sys_##name, #name}
+static const struct syscall_entry syscalls[] = {
+  SYSCALL(fork),    SYSCALL(exit),   SYSCALL(wait),   SYSCALL(pipe),
+  SYSCALL(read),    SYSCALL(kill),   SYSCALL(exec),   SYSCALL(fstat),
+  SYSCALL(chdir),   SYSCALL(dup),    SYSCALL(getpid), SYSCALL(sbrk),
+  SYSCALL(pause),   SYSCALL(uptime), SYSCALL(open),   SYSCALL(write),
+  SYSCALL(mknod),   SYSCALL(unlink), SYSCALL(link),   SYSCALL(mkdir),
+  SYSCALL(close),   SYSCALL(sync),   SYSCALL(trace),  SYSCALL(procinfo),
+  SYSCALL(sandbox),
+  SYSCALL(setmlfq), SYSCALL(getcpuid), SYSCALL(getlevel), SYSCALL(rwinc),
+  SYSCALL(rwget),
 };
+#undef SYSCALL
+
+_Static_assert(NELEM(syscalls) <= 64, "syscall number exceeds mask width");
+
+static uint64
+known_syscall_mask(void)
+{
+  uint64 mask = 0;
+
+  for (int i = 1; i < NELEM(syscalls); i++)
+    if (syscalls[i].handler)
+      mask |= 1UL << i;
+  return mask;
+}
+
+static uint64
+sys_trace(void)
+{
+  uint64 mask = argraw(0);
+  uint64 known = known_syscall_mask();
+
+  if (mask == ~0UL)
+    mask = known;
+  if (mask & ~known)
+    return -1;
+  myproc()->trace_mask = mask;
+  return 0;
+}
+
+static uint64
+sys_sandbox(void)
+{
+  int mode;
+  uint64 mask = argraw(1);
+  uint64 known = known_syscall_mask();
+  uint64 exit_bit = 1UL << SYS_exit;
+
+  argint(0, &mode);
+  if (mask & ~known)
+    return -1;
+  // Leave exit available so a restricted program can terminate normally.
+  if (mode == SANDBOX_ALLOW)
+    mask = known & ~mask & ~exit_bit;
+  else if (mode != SANDBOX_DENY || (mask & exit_bit))
+    return -1;
+
+  // Each call can only remove permissions from its own process.
+  myproc()->sandbox_deny_mask |= mask;
+  return 0;
+}
 
 void
 syscall(void)
 {
-  int num;
   struct proc *p = myproc();
+  uint64 raw_num = p->trapframe->a7;
 
-  num = p->trapframe->a7;
-  if (num > 0 && num < NELEM(syscalls) && syscalls[num]) {
-    // Use num to lookup the system call function for num, call it,
-    // and store its return value in p->trapframe->a0
-    p->trapframe->a0 = syscalls[num]();
+  if (syscall_number_valid(raw_num, syscalls, NELEM(syscalls))) {
+    int num = (int)raw_num;
+    uint64 bit = 1UL << num;
+    int tracing = (p->trace_mask & bit) != 0;
+
+    if (p->sandbox_deny_mask & bit) {
+      p->trapframe->a0 = -1;
+      if (tracing)
+        printk("[TRACE] pid=%d syscall=%s number=%d return=-1 denied=1\n",
+               p->pid, syscalls[num].name, num);
+      return;
+    }
+
+    // exit switches away permanently, so record it before calling the handler.
+    if (tracing && num == SYS_exit)
+      printk("[TRACE] pid=%d syscall=%s number=%d return=noreturn\n", p->pid,
+             syscalls[num].name, num);
+    uint64 result = syscalls[num].handler();
+    p->trapframe->a0 = result;
+    if (tracing)
+      printk("[TRACE] pid=%d syscall=%s number=%d return=%ld\n", p->pid,
+             syscalls[num].name, num, result);
   } else {
-    printk("%d %s: unknown sys call %d\n", p->pid, p->name, num);
+    printk("%d %s: unknown sys call %lu\n", p->pid, p->name, raw_num);
     p->trapframe->a0 = -1;
   }
 }

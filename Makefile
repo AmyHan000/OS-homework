@@ -149,6 +149,12 @@ mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
 # http://www.gnu.org/software/make/manual/html_node/Chained-Rules.html
 .PRECIOUS: %.o
 
+SYSCALL_TESTS = trace_test sandbox_test cli_test pid_test procinfo_test
+SYSCALL_TEST_OBJS = $(addprefix $U/,$(addsuffix .o,$(SYSCALL_TESTS)))
+
+$(SYSCALL_TEST_OBJS): $U/%.o: tests/syscall/%.c
+	$(COMPILE.c) $(OUTPUT_OPTION) $<
+
 UPROGS=\
 	$U/_cat\
 	$U/_echo\
@@ -175,6 +181,10 @@ UPROGS=\
 	$U/_cputest\
 	$U/_affinitytest\
 	$U/_schedstress\
+	$U/_trace\
+	$U/_procinfo\
+	$U/_sandbox\
+	$(addprefix $U/_,$(SYSCALL_TESTS))
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

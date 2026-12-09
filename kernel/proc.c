@@ -4,6 +4,7 @@
 #include "riscv.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "procinfo.h"
 #include "defs.h"
 
 struct cpu cpus[NCPU];
@@ -131,6 +132,8 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+  p->trace_mask = 0;
+  p->sandbox_deny_mask = 0;
 
   // Initialize MLFQ scheduling state (Task 1, item 8).
   p->mlfq_level = 0;
@@ -331,6 +334,8 @@ freeproc(struct proc *p)
   p->chan = 0;
   p->killed = 0;
   p->xstate = 0;
+  p->trace_mask = 0;
+  p->sandbox_deny_mask = 0;
   p->state = UNUSED;
 }
 
@@ -453,6 +458,8 @@ kfork(void)
   np->cwd = idup(p->cwd);
 
   safestrcpy(np->name, p->name, sizeof(p->name));
+  np->trace_mask = p->trace_mask;
+  np->sandbox_deny_mask = p->sandbox_deny_mask;
 
   pid = np->pid;
 
@@ -528,6 +535,37 @@ kexit(int status)
   // Jump into the scheduler, never to return.
   sched();
   panic("zombie exit");
+}
+
+// Copy the public fields of a published process while its state and parent are stable.
+int
+proc_snapshot(int pid, struct procinfo *info)
+{
+  static const int states[] = {
+    [SLEEPING] = PROCINFO_SLEEPING,
+    [RUNNABLE] = PROCINFO_RUNNABLE,
+    [RUNNING] = PROCINFO_RUNNING,
+    [ZOMBIE] = PROCINFO_ZOMBIE,
+  };
+
+  acquire(&wait_lock);
+  for (struct proc *p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if (p->pid == pid && p->state != UNUSED && p->state != USED) {
+      info->pid = p->pid;
+      info->parent_pid = p->parent ? p->parent->pid : 0;
+      info->state = states[p->state];
+      info->mlfq_level = PROCINFO_MLFQ_UNAVAILABLE;
+      info->killed = p->killed;
+      info->xstate = p->state == ZOMBIE ? p->xstate : 0;
+      release(&p->lock);
+      release(&wait_lock);
+      return 0;
+    }
+    release(&p->lock);
+  }
+  release(&wait_lock);
+  return -1;
 }
 
 // Wait for a child process to exit and return its pid.

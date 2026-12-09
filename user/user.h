@@ -1,6 +1,7 @@
 #define SBRK_ERROR ((char *)-1)
 
 struct stat;
+struct procinfo;
 
 // system calls
 int fork(void);
@@ -25,6 +26,11 @@ char *sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 int sync(void);
+// A's task-1 interfaces (syscall numbers 24-26).
+int trace(uint64);
+int procinfo(int pid, struct procinfo *info);
+int sandbox(int, uint64);
+
 // C's task-1 interfaces (syscall numbers 40-44).
 int setmlfq(int level);
 int getcpuid(void);

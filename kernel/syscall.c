@@ -114,6 +114,11 @@ extern uint64 sys_getlevel(void);
 extern uint64 sys_rwinc(void);
 extern uint64 sys_rwget(void);
 
+// D's trap / filesystem interfaces (numbers 48-50).
+extern uint64 sys_backtrace(void);
+extern uint64 sys_timer(void);
+extern uint64 sys_symlink(void);
+
 static uint64 sys_trace(void);
 static uint64 sys_sandbox(void);
 
@@ -129,6 +134,7 @@ static const struct syscall_entry syscalls[] = {
   SYSCALL(sandbox),
   SYSCALL(setmlfq), SYSCALL(getcpuid), SYSCALL(getlevel), SYSCALL(rwinc),
   SYSCALL(rwget),
+  SYSCALL(backtrace), SYSCALL(timer), SYSCALL(symlink),
 };
 #undef SYSCALL
 

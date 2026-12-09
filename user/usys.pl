@@ -51,3 +51,6 @@ entry("getcpuid");
 entry("getlevel");
 entry("rwinc");
 entry("rwget");
+entry("backtrace");
+entry("timer");
+entry("symlink");

@@ -38,6 +38,18 @@ int getlevel(void);
 int rwinc(void);
 int rwget(void);
 
+// D's task-1 interfaces (syscall numbers 48-50).
+int backtrace(void);
+
+// timer op codes
+#define TIMER_ONESHOT     0
+#define TIMER_PERIODIC    1
+#define TIMER_STOP        2
+#define TIMER_EXPIRATIONS 3
+#define TIMER_REMAINING   4
+int timer(int, int);
+int symlink(const char *, const char *);
+
 // ulib.c
 int stat(const char *, struct stat *);
 char *strcpy(char *, const char *);

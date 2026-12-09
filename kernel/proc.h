@@ -120,4 +120,11 @@ struct proc {
   int pending_level; // Target level for the next enqueue, -1 = keep.
   struct proc *next; // Intrusive singly-linked ready-queue pointer.
   int last_cpu;      // Last CPU this process ran on (cache affinity).
+
+  // timer tool (D): private to this process; updated only by its own
+  // syscalls and trap context, so no lock is required.
+  uint timer_interval;
+  uint timer_left;
+  uint timer_periodic;
+  uint timer_expirations;
 };

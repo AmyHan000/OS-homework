@@ -106,18 +106,18 @@ main
 | 23–31 | A | 系统调用跟踪、内核数据结构查询、可配置沙箱 |
 | 32–39 | B | 页表映射/属性查询、共享内存查询、超级页配置 |
 | 40–47 | C | 调度/分配器相关查询或测试接口（预留） |
-| 48–55 | D | Backtrace、定时器、符号链接（候选） |
+| 48–55 | D | Backtrace、定时器、符号链接（48–50 已登记） |
 | 56–63 | 保留 | 后续扩展；使用前登记 |
 
-D 的候选入口：`SYS_backtrace`、`SYS_timer`、`SYS_symlink`。A/B/C 的具体名称由各模块在实现前登记；不得占用其他模块区间。
+D 已登记入口：`SYS_backtrace`（48）、`SYS_timer`（49）、`SYS_symlink`（50）。A/B/C 的具体名称由各模块在实现前登记；不得占用其他模块区间。
 
 ### 6.3 新增登记表
 
 | 编号 | 名称 | 模块 | 参数 | 返回 | 状态 |
 |---|---|---|---|---|---|
-| 48 | `SYS_backtrace`（候选） | D | 无或可选深度 | 0/-1 | 预留 |
-| 49 | `SYS_timer`（候选） | D | op、周期/目标 | 0/-1 | 预留 |
-| 50 | `SYS_symlink`（候选） | D | target、path | 0/-1 | 预留 |
+| 48 | `SYS_backtrace` | D | 无 | 0 | 已实现 |
+| 49 | `SYS_timer` | D | op、arg | 0/-1 或剩余 tick | 已实现 |
+| 50 | `SYS_symlink` | D | target、path | 0/-1 | 已实现 |
 | 51–55 | 预留 | D | — | — | 预留 |
 | 23 | — | A | — | — | 空闲 |
 | 24 | `SYS_trace` | A | `uint64 mask` | 0/-1 | 已实现 |
@@ -189,9 +189,10 @@ int kref_get(void *pa);     // 返回当前计数；非法页返回 -1
 | C | `pending_level` | `int` | 下次入队目标层级（-1 不变） | 已实现 |
 | C | `next` | `struct proc *` | 就绪队列内嵌链表指针 | 已实现 |
 | C | `last_cpu` | `int` | 上次运行的 CPU（缓存亲和） | 已实现 |
-| D | `timer_ticks` | `uint64` | 定时器剩余 tick | 预留 |
-| D | `timer_interval` | `uint64` | 定时器周期 | 预留 |
-| D | `timer_flags` | `uint` | 单次/周期/启用状态 | 预留 |
+| D | `timer_interval` | `uint` | 定时器周期/初值 | 已实现 |
+| D | `timer_left` | `uint` | 剩余 tick | 已实现 |
+| D | `timer_periodic` | `uint` | 单次(0)/周期(1) | 已实现 |
+| D | `timer_expirations` | `uint` | 到期次数 | 已实现 |
 
 规则：
 

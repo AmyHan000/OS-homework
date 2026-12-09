@@ -1,0 +1,19 @@
+qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 3 -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ timer
+timer test start
+one-shot: expired, count=1
+one-shot after pause: count=1 (expect 1)
+periodic: count=3
+periodic after stop: 3 -> 3 (expect equal)
+child: periodic count=2
+timer test done
+$ echo boot-ok
+boot-ok
+$ QEMU: Terminated
+

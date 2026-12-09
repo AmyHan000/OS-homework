@@ -414,6 +414,47 @@ ireclaim(int dev)
 // are listed in ip->addrs[].  The next NINDIRECT blocks are
 // listed in block ip->addrs[NDIRECT].
 
+// Convert an inode that has outgrown the legacy single-indirect
+// layout to two-level indirect addressing.  The first indirect block
+// keeps the pointers that used to live in the single-indirect block,
+// so existing file contents are preserved.  ip->minor records the
+// layout: 0 = legacy, 1 = two-level.
+static int
+bmap_grow(struct inode *ip)
+{
+  uint old = ip->addrs[NDIRECT];
+  uint root, first;
+  struct buf *bp, *bpo, *bpn;
+
+  if ((root = balloc(ip->dev)) == 0)
+    return -1;
+  if ((first = balloc(ip->dev)) == 0) {
+    bfree(ip->dev, root);
+    return -1;
+  }
+
+  if (old) {
+    bpo = bread(ip->dev, old);
+    bpn = bread(ip->dev, first);
+    memmove(bpn->data, bpo->data, BSIZE);
+    log_write(bpn);
+    brelse(bpn);
+    brelse(bpo);
+  }
+
+  bp = bread(ip->dev, root);
+  ((uint *)bp->data)[0] = first;
+  log_write(bp);
+  brelse(bp);
+
+  if (old)
+    bfree(ip->dev, old);
+  ip->addrs[NDIRECT] = root;
+  ip->minor = 1;
+  iupdate(ip);
+  return 0;
+}
+
 // Return the disk block address of the nth block in inode ip.
 // If there is no such block, bmap allocates one.
 // returns 0 if out of disk space.
@@ -434,8 +475,9 @@ bmap(struct inode *ip, uint bn)
   }
   bn -= NDIRECT;
 
-  if (bn < NINDIRECT) {
-    // Load indirect block, allocating if necessary.
+  if (ip->minor == 0 && bn < NINDIRECT) {
+    // legacy single-indirect layout: load the indirect block,
+    // allocating it if necessary.
     if ((addr = ip->addrs[NDIRECT]) == 0) {
       addr = balloc(ip->dev);
       if (addr == 0)
@@ -455,7 +497,48 @@ bmap(struct inode *ip, uint bn)
     return addr;
   }
 
-  panic("bmap: out of range");
+  if (ip->minor == 0) {
+    // grew past the legacy range; convert to two-level indirect.
+    if (bmap_grow(ip) < 0)
+      return 0;
+  }
+
+  // two-level indirect: addrs[NDIRECT] -> 256 indirect blocks.
+  if (bn >= NINDIRECT * NINDIRECT)
+    return 0;
+  uint outer = bn / NINDIRECT;
+  uint inner = bn % NINDIRECT;
+
+  if ((addr = ip->addrs[NDIRECT]) == 0) {
+    addr = balloc(ip->dev);
+    if (addr == 0)
+      return 0;
+    ip->addrs[NDIRECT] = addr;
+  }
+  bp = bread(ip->dev, addr);
+  a = (uint *)bp->data;
+  uint ib = a[outer];
+  if (ib == 0) {
+    if ((ib = balloc(ip->dev)) == 0) {
+      brelse(bp);
+      return 0;
+    }
+    a[outer] = ib;
+    log_write(bp);
+  }
+  brelse(bp);
+
+  bp = bread(ip->dev, ib);
+  a = (uint *)bp->data;
+  if ((addr = a[inner]) == 0) {
+    addr = balloc(ip->dev);
+    if (addr) {
+      a[inner] = addr;
+      log_write(bp);
+    }
+  }
+  brelse(bp);
+  return addr;
 }
 
 // Truncate inode (discard contents).
@@ -474,16 +557,43 @@ itrunc(struct inode *ip)
     }
   }
 
-  if (ip->addrs[NDIRECT]) {
-    bp = bread(ip->dev, ip->addrs[NDIRECT]);
-    a = (uint *)bp->data;
-    for (j = 0; j < NINDIRECT; j++) {
-      if (a[j])
-        bfree(ip->dev, a[j]);
+  if (ip->minor == 0) {
+    // legacy single-indirect layout.
+    if (ip->addrs[NDIRECT]) {
+      bp = bread(ip->dev, ip->addrs[NDIRECT]);
+      a = (uint *)bp->data;
+      for (j = 0; j < NINDIRECT; j++) {
+        if (a[j])
+          bfree(ip->dev, a[j]);
+      }
+      brelse(bp);
+      bfree(ip->dev, ip->addrs[NDIRECT]);
+      ip->addrs[NDIRECT] = 0;
     }
-    brelse(bp);
-    bfree(ip->dev, ip->addrs[NDIRECT]);
-    ip->addrs[NDIRECT] = 0;
+  } else {
+    // two-level indirect: free every data block, then the indirect
+    // blocks, then the root.
+    if (ip->addrs[NDIRECT]) {
+      bp = bread(ip->dev, ip->addrs[NDIRECT]);
+      a = (uint *)bp->data;
+      for (i = 0; i < NINDIRECT; i++) {
+        uint ib = a[i];
+        if (ib) {
+          struct buf *bp2 = bread(ip->dev, ib);
+          uint *b = (uint *)bp2->data;
+          for (j = 0; j < NINDIRECT; j++) {
+            if (b[j])
+              bfree(ip->dev, b[j]);
+          }
+          brelse(bp2);
+          bfree(ip->dev, ib);
+        }
+      }
+      brelse(bp);
+      bfree(ip->dev, ip->addrs[NDIRECT]);
+      ip->addrs[NDIRECT] = 0;
+    }
+    ip->minor = 0;
   }
 
   ip->size = 0;
@@ -684,19 +794,25 @@ skipelem(char *path, char *name)
   return path;
 }
 
-// Look up and return the inode for a path name.
-// If parent != 0, return the inode for the parent and copy the final
-// path element into name, which must have room for DIRSIZ bytes.
-// Must be called inside a transaction since it calls iput().
+// Maximum number of symlinks followed while resolving one path.
+#define MAXFOLLOW 8
+
+// Resolve path starting at base (0 means cwd, unless path is absolute).
+// follow == 0 makes a symlink in the final component an error, which is
+// how O_NOFOLLOW is implemented.  depth bounds symlink expansion.
 static struct inode *
-namex(char *path, int nameiparent, char *name)
+namex_at(struct inode *base, char *path, int nameiparent, char *name,
+         int follow, int depth)
 {
   struct inode *ip, *next;
+  char newpath[MAXPATH];
+  char tmpname[DIRSIZ];
+  int n, rl, tl;
 
   if (*path == '/')
     ip = iget(ROOTDEV, ROOTINO);
   else
-    ip = idup(myproc()->cwd);
+    ip = idup(base ? base : myproc()->cwd);
 
   while ((path = skipelem(path, name)) != 0) {
     ilock(ip);
@@ -717,7 +833,61 @@ namex(char *path, int nameiparent, char *name)
       iunlockput(ip);
       return 0;
     }
-    iunlockput(ip);
+
+    // Release ip before locking next: dirlookup may return the same
+    // inode as ip (e.g. "." in linktest), and sleeplocks are not
+    // recursive.
+    iunlock(ip);
+
+    ilock(next);
+    if (next->type == T_SYMLINK) {
+      int final = (*path == '\0');
+      if (final && !follow) {
+        // O_NOFOLLOW: refuse to follow the final component.
+        iunlockput(next);
+        iput(ip);
+        return 0;
+      }
+      if (depth >= MAXFOLLOW || next->size >= MAXPATH) {
+        iunlockput(next);
+        iput(ip);
+        return 0;
+      }
+      n = readi(next, 0, (uint64)newpath, 0, sizeof(newpath) - 1);
+      iunlockput(next);
+      if (n <= 0) {
+        iput(ip);
+        return 0;
+      }
+      newpath[n] = '\0';
+
+      // target followed by the rest of the original path.
+      rl = strlen(path);
+      tl = strlen(newpath);
+      if (tl + (rl ? 1 + rl : 0) >= MAXPATH) {
+        iput(ip);
+        return 0;
+      }
+      if (rl) {
+        newpath[tl] = '/';
+        memmove(newpath + tl + 1, path, rl + 1);
+      }
+
+      // relative links are resolved from the link's parent directory.
+      struct inode *base2 = 0;
+      if (newpath[0] != '/')
+        base2 = idup(ip);
+      iput(ip);
+
+      struct inode *res =
+        namex_at(base2, newpath, 0, tmpname, follow, depth + 1);
+      if (base2)
+        iput(base2);
+      return res;
+    }
+
+    iunlock(next);
+    iput(ip);
     ip = next;
   }
   if (nameiparent) {
@@ -727,15 +897,33 @@ namex(char *path, int nameiparent, char *name)
   return ip;
 }
 
+static struct inode *
+namex(char *path, int nameiparent, char *name, int follow)
+{
+  return namex_at(0, path, nameiparent, name, follow, 0);
+}
+
+// Look up and return the inode for a path name, following symlinks.
+// If parent != 0, return the inode for the parent and copy the final
+// path element into name, which must have room for DIRSIZ bytes.
+// Must be called inside a transaction since it calls iput().
 struct inode *
 namei(char *path)
 {
   char name[DIRSIZ];
-  return namex(path, 0, name);
+  return namex(path, 0, name, 1);
+}
+
+// like namei, but a symlink in the final component is an error.
+struct inode *
+namei_nofollow(char *path)
+{
+  char name[DIRSIZ];
+  return namex(path, 0, name, 0);
 }
 
 struct inode *
 nameiparent(char *path, char *name)
 {
-  return namex(path, 1, name);
+  return namex(path, 1, name, 1);
 }

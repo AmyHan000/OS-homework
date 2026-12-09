@@ -164,6 +164,11 @@ found:
   p->context.ra = (uint64)forkret;
   p->context.sp = p->kstack + PGSIZE;
 
+  p->timer_interval = 0;
+  p->timer_left = 0;
+  p->timer_periodic = 0;
+  p->timer_expirations = 0;
+
   return p;
 }
 

@@ -293,5 +293,16 @@ struct kshare_hdr {
 | 2026-12-08 | v3 | 新增 §11“合并注意事项”：B 的引用计数语义、D 的 Trap 钩子顺序、A 的系统调用编号核对、C 的 Makefile/测试条目 | 韩蕙羽 |
 | 2026-12-09 | v4 | B 模块（胡文芳）：登记 `SYS_vmprint/pteget/kshare/kshareunmap/superpage`（32–36）；实现 COW（`PTE_COW`、`uvmcopy` 共享、`cowfault`、`copyout`/`usertrap` 处理）；页表映射图、页表项属性、共享只读内核快照（`kshare_hdr`）、2MB 超级页；新增 `user/cowtest.c`、`user/memquery.c`、`user/ksharet.c`、`user/superpaget.c` | 胡文芳 |
 | 2026-12-09 | v5 | B（胡文芳）修复两处：① **C 模块**：`wakeup`/`kkill` 唤醒入队从 `p->last_cpu` 改为 `cpuid()`（`last_cpu` 可能空闲在 `wfi`，被唤醒进程会等下一次定时器中断约 0.1s，导致 `reparent` 孤儿僵尸堆积、进程槽耗尽），**请 C 确认并同步到 `feature/C-smp`**；② `cowfault`/`vmpteget` 增加 `va >= MAXVA` 越界检查，修复 `MAXVAplus` 的 `panic: walk` | 胡文芳 |
+| 2026-12-09 | v6 | **集成完成（C）**：依次合并 A（24–26）、D（48–50）、B（32–36）到 `integration` 分支；统一 `syscall.c` 命名分派表（A 形式）与四组编号、`proc.h` 字段、`trap.c` 钩子顺序、Makefile `UPROGS`；`FSSIZE` 2000→8192 以容纳全部 UPROGS 与大文件测试；修复 `bigfile` 测试删除自身可执行文件、`sysproc.c` 合并缺右花括号；新增 `tests/integration/run_all.py` 与集成测试日志。B 的 v5 修复已保留（`wakeup` 用 `cpuid()`） | 韩蕙羽 |
+
+## 13. 集成结果（2026-12-09）
+
+- 集成分支：`integration`（由 `feature/C-smp` 出发，依次 merge A/B/D；确认后合入 `main`）。
+- 系统调用最终占用：24–26（A）、32–36（B）、40–44（C）、48–50（D），互不重叠；`syscalls[]` 统一为 A 的“处理函数 + 名称”表项形式。
+- `struct proc` 字段：A 跟踪/沙箱掩码、C MLFQ 状态、D 定时器字段全部保留。
+- `trap.c`：两条 trap 路径均为 `timer_tick → sched_tick → yield`。
+- 构建：WSL2 Ubuntu 24.04，RISC-V GCC 13.3.0，QEMU 8.2.2，`make clean && make kernel/kernel fs.img` 通过；CI 的 `make fmt` 检查通过（clang-format）。
+- 模块测试（`tests/integration/run_all.py`，CPUS=3）：`rwlocktest/cputest/affinitytest/schedstress/mlfqtest`、`trace_test/sandbox_test/cli_test/pid_test/procinfo_test`、`cowtest/memquery/ksharet/superpaget`、`backtrace/timer/bigfile/symlink` 全部通过；`usertests -q` 输出 `ALL TESTS PASSED`。
+- 日志：`results/integration/2026-12-09-integration.log`、`2026-12-09-usertests.log`；集成过程记录见 `records/集成测试记录.md`。
 
 接口变更流程：先更新本 README 的登记表/约定，再通知 A/B/C；涉及 syscall 由 A 核对，涉及 Makefile 由 C 合并，涉及文件系统由 D 处理。未登记的接口不作为合并依据。

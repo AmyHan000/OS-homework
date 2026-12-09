@@ -23,9 +23,11 @@ struct procinfo {
 
 _Static_assert(sizeof(struct procinfo) == 24, "procinfo ABI size");
 _Static_assert(offsetof(struct procinfo, pid) == 0, "procinfo ABI pid");
-_Static_assert(offsetof(struct procinfo, parent_pid) == 4, "procinfo ABI parent_pid");
+_Static_assert(offsetof(struct procinfo, parent_pid) == 4,
+               "procinfo ABI parent_pid");
 _Static_assert(offsetof(struct procinfo, state) == 8, "procinfo ABI state");
-_Static_assert(offsetof(struct procinfo, mlfq_level) == 12, "procinfo ABI mlfq_level");
+_Static_assert(offsetof(struct procinfo, mlfq_level) == 12,
+               "procinfo ABI mlfq_level");
 _Static_assert(offsetof(struct procinfo, killed) == 16, "procinfo ABI killed");
 _Static_assert(offsetof(struct procinfo, xstate) == 20, "procinfo ABI xstate");
 

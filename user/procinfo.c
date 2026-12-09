@@ -34,8 +34,8 @@ main(int argc, char *argv[])
     exit(1);
   }
 
-  printf("pid=%d parent_pid=%d state=%s mlfq_level=",
-         info.pid, info.parent_pid, states[info.state]);
+  printf("pid=%d parent_pid=%d state=%s mlfq_level=", info.pid, info.parent_pid,
+         states[info.state]);
   if (info.mlfq_level == PROCINFO_MLFQ_UNAVAILABLE)
     printf("unavailable");
   else

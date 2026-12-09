@@ -113,30 +113,12 @@ static uint64 sys_sandbox(void);
 // Keep the handler and its trace name in the same table entry.
 #define SYSCALL(name) [SYS_##name] = {sys_##name, #name}
 static const struct syscall_entry syscalls[] = {
-  SYSCALL(fork),
-  SYSCALL(exit),
-  SYSCALL(wait),
-  SYSCALL(pipe),
-  SYSCALL(read),
-  SYSCALL(kill),
-  SYSCALL(exec),
-  SYSCALL(fstat),
-  SYSCALL(chdir),
-  SYSCALL(dup),
-  SYSCALL(getpid),
-  SYSCALL(sbrk),
-  SYSCALL(pause),
-  SYSCALL(uptime),
-  SYSCALL(open),
-  SYSCALL(write),
-  SYSCALL(mknod),
-  SYSCALL(unlink),
-  SYSCALL(link),
-  SYSCALL(mkdir),
-  SYSCALL(close),
-  SYSCALL(sync),
-  SYSCALL(trace),
-  SYSCALL(procinfo),
+  SYSCALL(fork),    SYSCALL(exit),   SYSCALL(wait),   SYSCALL(pipe),
+  SYSCALL(read),    SYSCALL(kill),   SYSCALL(exec),   SYSCALL(fstat),
+  SYSCALL(chdir),   SYSCALL(dup),    SYSCALL(getpid), SYSCALL(sbrk),
+  SYSCALL(pause),   SYSCALL(uptime), SYSCALL(open),   SYSCALL(write),
+  SYSCALL(mknod),   SYSCALL(unlink), SYSCALL(link),   SYSCALL(mkdir),
+  SYSCALL(close),   SYSCALL(sync),   SYSCALL(trace),  SYSCALL(procinfo),
   SYSCALL(sandbox),
 };
 #undef SYSCALL
@@ -211,13 +193,13 @@ syscall(void)
 
     // exit switches away permanently, so record it before calling the handler.
     if (tracing && num == SYS_exit)
-      printk("[TRACE] pid=%d syscall=%s number=%d return=noreturn\n",
-             p->pid, syscalls[num].name, num);
+      printk("[TRACE] pid=%d syscall=%s number=%d return=noreturn\n", p->pid,
+             syscalls[num].name, num);
     uint64 result = syscalls[num].handler();
     p->trapframe->a0 = result;
     if (tracing)
-      printk("[TRACE] pid=%d syscall=%s number=%d return=%ld\n",
-             p->pid, syscalls[num].name, num, result);
+      printk("[TRACE] pid=%d syscall=%s number=%d return=%ld\n", p->pid,
+             syscalls[num].name, num, result);
   } else {
     printk("%d %s: unknown sys call %lu\n", p->pid, p->name, raw_num);
     p->trapframe->a0 = -1;

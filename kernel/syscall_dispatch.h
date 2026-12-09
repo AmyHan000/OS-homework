@@ -7,7 +7,8 @@ struct syscall_entry {
 };
 
 static inline int
-syscall_number_valid(uint64 num, const struct syscall_entry *table, uint64 count)
+syscall_number_valid(uint64 num, const struct syscall_entry *table,
+                     uint64 count)
 {
   return num > 0 && num < count && table[num].handler != 0;
 }

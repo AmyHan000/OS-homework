@@ -175,6 +175,10 @@ UPROGS=\
 	$U/_cputest\
 	$U/_affinitytest\
 	$U/_schedstress\
+	$U/_cowtest\
+	$U/_memquery\
+	$U/_ksharet\
+	$U/_superpaget\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

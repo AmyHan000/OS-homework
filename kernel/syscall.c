@@ -108,6 +108,11 @@ extern uint64 sys_getcpuid(void);
 extern uint64 sys_getlevel(void);
 extern uint64 sys_rwinc(void);
 extern uint64 sys_rwget(void);
+extern uint64 sys_vmprint(void);
+extern uint64 sys_pteget(void);
+extern uint64 sys_kshare(void);
+extern uint64 sys_kshareunmap(void);
+extern uint64 sys_superpage(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -140,6 +145,11 @@ static uint64 (*syscalls[])(void) = {
   [SYS_getlevel] = sys_getlevel,
   [SYS_rwinc]    = sys_rwinc,
   [SYS_rwget]    = sys_rwget,
+  [SYS_vmprint]  = sys_vmprint,
+  [SYS_pteget]   = sys_pteget,
+  [SYS_kshare]   = sys_kshare,
+  [SYS_kshareunmap] = sys_kshareunmap,
+  [SYS_superpage] = sys_superpage,
   // clang-format on
 };
 

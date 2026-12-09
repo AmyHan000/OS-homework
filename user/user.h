@@ -25,6 +25,14 @@ char *sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 int sync(void);
+
+// Task 1, item 4 (B): memory-management tools
+struct pteinfo;
+int vmprint(int pid);
+int pteget(uint64 va, struct pteinfo *info);
+uint64 kshare(int type);
+int kshareunmap(void);
+int superpage(uint64 va, int npages, int op);
 // C's task-1 interfaces (syscall numbers 40-44).
 int setmlfq(int level);
 int getcpuid(void);

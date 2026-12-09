@@ -119,3 +119,5 @@ struct proc {
   struct proc *next; // Intrusive singly-linked ready-queue pointer.
   int last_cpu;      // Last CPU this process ran on (cache affinity).
 };
+
+extern struct proc proc[NPROC];

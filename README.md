@@ -120,7 +120,12 @@ D 的候选入口：`SYS_backtrace`、`SYS_timer`、`SYS_symlink`。A/B/C 的具
 | 50 | `SYS_symlink`（候选） | D | target、path | 0/-1 | 预留 |
 | 51–55 | 预留 | D | — | — | 预留 |
 | 23–31 | 待登记 | A | 待定 | 待定 | 预留 |
-| 32–39 | 待登记 | B | 待定 | 待定 | 预留 |
+| 32 | `SYS_vmprint` | B | pid（-1=自身） | 0/-1 | 已实现 |
+| 33 | `SYS_pteget` | B | va、&ptinfo | 0/-1 | 已实现 |
+| 34 | `SYS_kshare` | B | type | 映射地址/-1 | 已实现 |
+| 35 | `SYS_kshareunmap` | B | 无 | 0/-1 | 已实现 |
+| 36 | `SYS_superpage` | B | va、npages、op | 0/-1 | 已实现 |
+| 37–39 | 预留 | B | — | — | 预留 |
 | 40 | `SYS_setmlfq` | C | level | 0/-1 | 已实现 |
 | 41 | `SYS_getcpuid` | C | 无 | cpuid | 已实现 |
 | 42 | `SYS_getlevel` | C | 无 | level | 已实现 |
@@ -281,5 +286,7 @@ struct kshare_hdr {
 | 2026-12-08 | v1 | 建立基线；冻结系统调用区间、物理页接口、`proc`/Trap 钩子、共享查询格式、文件归属与分支规则 | 基线维护者 |
 | 2026-12-08 | v2 | C 模块（韩蕙羽）：登记 `SYS_setmlfq/getcpuid/getlevel/rwinc/rwget`（40–44）；实现 per-CPU 分配器、`kref_*`/`kalloc_super` 超级页接口、读写锁、多核 MLFQ；新增 `tests/smp`、`tests/scheduler` 与测试日志 | 韩蕙羽 |
 | 2026-12-08 | v3 | 新增 §11“合并注意事项”：B 的引用计数语义、D 的 Trap 钩子顺序、A 的系统调用编号核对、C 的 Makefile/测试条目 | 韩蕙羽 |
+| 2026-12-09 | v4 | B 模块（胡文芳）：登记 `SYS_vmprint/pteget/kshare/kshareunmap/superpage`（32–36）；实现 COW（`PTE_COW`、`uvmcopy` 共享、`cowfault`、`copyout`/`usertrap` 处理）；页表映射图、页表项属性、共享只读内核快照（`kshare_hdr`）、2MB 超级页；新增 `user/cowtest.c`、`user/memquery.c`、`user/ksharet.c`、`user/superpaget.c` | 胡文芳 |
+| 2026-12-09 | v5 | B（胡文芳）修复两处：① **C 模块**：`wakeup`/`kkill` 唤醒入队从 `p->last_cpu` 改为 `cpuid()`（`last_cpu` 可能空闲在 `wfi`，被唤醒进程会等下一次定时器中断约 0.1s，导致 `reparent` 孤儿僵尸堆积、进程槽耗尽），**请 C 确认并同步到 `feature/C-smp`**；② `cowfault`/`vmpteget` 增加 `va >= MAXVA` 越界检查，修复 `MAXVAplus` 的 `panic: walk` | 胡文芳 |
 
 接口变更流程：先更新本 README 的登记表/约定，再通知 A/B/C；涉及 syscall 由 A 核对，涉及 Makefile 由 C 合并，涉及文件系统由 D 处理。未登记的接口不作为合并依据。

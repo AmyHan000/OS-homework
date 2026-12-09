@@ -322,8 +322,10 @@ freeproc(struct proc *p)
   if (p->trapframe)
     kfree((void *)p->trapframe);
   p->trapframe = 0;
-  if (p->pagetable)
+  if (p->pagetable) {
+    kshare_cleanup(p->pagetable); // unmap any shared kernel-data snapshot page
     proc_freepagetable(p->pagetable, p->sz);
+  }
   p->pagetable = 0;
   p->sz = 0;
   p->pid = 0;
@@ -751,7 +753,10 @@ wakeup(void *chan)
       if (p->state == SLEEPING) {
         p->state = RUNNABLE;
         p->ticks_used = 0; // fresh quantum on wakeup
-        enqueue(p, p->mlfq_level, p->last_cpu);
+        // Enqueue on the current CPU, not p->last_cpu: last_cpu may be idle
+        // in wfi, and xv6 has no cross-CPU wakeup, so a woken process there
+        // would wait ~0.1s for the next timer tick (orphans then pile up).
+        enqueue(p, p->mlfq_level, cpuid());
       }
     }
     release(&p->lock);
@@ -777,7 +782,7 @@ kkill(int pid)
         // Wake process from sleep().
         p->state = RUNNABLE;
         p->ticks_used = 0;
-        enqueue(p, p->mlfq_level, p->last_cpu);
+        enqueue(p, p->mlfq_level, cpuid());
       }
       release(&p->lock);
       return 0;

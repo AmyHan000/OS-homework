@@ -22,6 +22,13 @@
 #define SYS_close  21
 #define SYS_sync   22
 
+// B's frozen range: 32-39 (page-table query, shared query, superpage).
+#define SYS_vmprint      32 // dump page-table mapping diagram (pid, -1=self)
+#define SYS_pteget       33 // query page-table-entry attributes (va, &info)
+#define SYS_kshare       34 // map read-only kernel-data snapshot (type)
+#define SYS_kshareunmap  35 // unmap the snapshot
+#define SYS_superpage    36 // map/unmap a 2MB superpage (va, npages, op)
+
 // C's frozen range: 40-47 (scheduling / allocator related).
 #define SYS_setmlfq  40 // set caller's MLFQ level (testing aid)
 #define SYS_getcpuid 41 // id of the CPU currently running the caller

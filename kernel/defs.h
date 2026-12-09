@@ -9,6 +9,7 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct pteinfo;
 
 // bio.c
 void            binit(void);
@@ -176,6 +177,7 @@ pagetable_t     uvmcreate(void);
 uint64          uvmalloc(pagetable_t, uint64, uint64, int);
 uint64          uvmdealloc(pagetable_t, uint64, uint64);
 int             uvmcopy(pagetable_t, pagetable_t, uint64);
+int             cowfault(pagetable_t, uint64);
 void            uvmfree(pagetable_t, uint64);
 void            uvmunmap(pagetable_t, uint64, uint64, int);
 void            uvmclear(pagetable_t, uint64);
@@ -186,6 +188,11 @@ int             copyin(pagetable_t, uint64, char *, uint64, uint64);
 int             copyinstr(pagetable_t, uint64, char *, uint64, uint64);
 int             ismapped(pagetable_t, uint64);
 uint64          vmfault(pagetable_t, uint64, uint64, int);
+void            vmprint(pagetable_t);
+int             vmpteget(pagetable_t, uint64, struct pteinfo *);
+int             superpage_map(pagetable_t, uint64, uint64);
+int             superpage_unmap(pagetable_t, uint64);
+void            kshare_cleanup(pagetable_t);
 
 // plic.c
 void            plicinit(void);

@@ -11,15 +11,15 @@
 
 // ---- pteget: page-table-entry attribute query (SYS_pteget) ----
 struct pteinfo {
-  int valid;      // 1 if va is mapped
-  uint64 va;      // page-aligned virtual address queried
-  uint64 pa;      // physical address (0 if not mapped)
-  uint64 flags;   // raw PTE flags
+  int valid;    // 1 if va is mapped
+  uint64 va;    // page-aligned virtual address queried
+  uint64 pa;    // physical address (0 if not mapped)
+  uint64 flags; // raw PTE flags
   int readable;
   int writable;
   int executable;
-  int user;       // accessible from user mode (PTE_U)
-  int cow;        // copy-on-write page (PTE_COW)
+  int user; // accessible from user mode (PTE_U)
+  int cow;  // copy-on-write page (PTE_COW)
 };
 
 // ---- kshare: shared read-only kernel-data snapshot (SYS_kshare) ----
@@ -46,8 +46,8 @@ struct kshare_proc {
 // KSHARE_TYPE_SYSINFO payload.
 struct kshare_sysinfo {
   uint64 ncpu;
-  uint64 nproc;                  // number of process slots currently in use
-  uint64 ticks;                  // global tick counter
+  uint64 nproc; // number of process slots currently in use
+  uint64 ticks; // global tick counter
   struct kshare_proc procs[NPROC];
 };
 

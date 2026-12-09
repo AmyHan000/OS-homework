@@ -9,7 +9,7 @@
 #include "kernel/riscv.h"
 #include "user/user.h"
 
-#define PGSIZE 4096
+#define PGSIZE        4096
 #define NSTRESS_PAGES 24
 #define NSTRESS_CHILD 3
 

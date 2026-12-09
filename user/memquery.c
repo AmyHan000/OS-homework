@@ -48,8 +48,8 @@ main(void)
            ci.cow, ci.writable);
     p[0] = 'Z'; // triggers copy-on-write
     pteget((uint64)p, &ci);
-    printf("== child pteget after write: cow=%d w=%d (expect 0/1) ==\n",
-           ci.cow, ci.writable);
+    printf("== child pteget after write: cow=%d w=%d (expect 0/1) ==\n", ci.cow,
+           ci.writable);
     exit(0);
   }
   wait(0);

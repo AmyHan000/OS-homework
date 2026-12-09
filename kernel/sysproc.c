@@ -229,7 +229,7 @@ kshare_map(struct proc *p, int type)
 
   struct kshare_hdr *hdr = (struct kshare_hdr *)page;
   struct kshare_sysinfo *info =
-      (struct kshare_sysinfo *)(page + sizeof(struct kshare_hdr));
+    (struct kshare_sysinfo *)(page + sizeof(struct kshare_hdr));
 
   hdr->magic = KSHARE_MAGIC;
   hdr->version = KSHARE_VERSION;
@@ -257,8 +257,8 @@ kshare_map(struct proc *p, int type)
   }
 
   // Map read-only (V|R|U, never W) so user space cannot modify kernel data.
-  if (mappages(p->pagetable, KSHARE_VA, PGSIZE, (uint64)page,
-               PTE_R | PTE_U) != 0) {
+  if (mappages(p->pagetable, KSHARE_VA, PGSIZE, (uint64)page, PTE_R | PTE_U) !=
+      0) {
     kfree(page);
     return -1;
   }

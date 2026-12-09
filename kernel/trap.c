@@ -78,7 +78,7 @@ usertrap(void)
     // then copy-on-write (store to a shared read-only page).
     uint64 va = r_stval();
     int handled =
-        vmfault(p->pagetable, p->sz, va, (r_scause() == 13) ? 1 : 0) != 0;
+      vmfault(p->pagetable, p->sz, va, (r_scause() == 13) ? 1 : 0) != 0;
     if (!handled && r_scause() == 15)
       handled = cowfault(p->pagetable, va) == 0;
     if (!handled) {

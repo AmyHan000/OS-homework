@@ -7,6 +7,7 @@
 #include "proc.h"
 #include "procinfo.h"
 #include "vm.h"
+#include "memtool.h"
 
 uint64
 sys_exit(void)
@@ -220,4 +221,176 @@ sys_timer(void)
   default:
     return -1;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Task 1, item 4 (B): page-table mapping diagram, PTE attribute query,
+// shared kernel-data snapshot, and configurable superpages.
+// ---------------------------------------------------------------------------
+
+// Dump a page-table mapping diagram. pid < 0 means the calling process,
+// otherwise the target process (which must not be RUNNING on another CPU).
+uint64
+sys_vmprint(void)
+{
+  int pid;
+  argint(0, &pid);
+
+  struct proc *p = myproc();
+  if (pid >= 0 && pid != p->pid) {
+    p = 0;
+    for (struct proc *pp = proc; pp < &proc[NPROC]; pp++) {
+      acquire(&pp->lock);
+      if (pp->pid == pid) {
+        p = pp;
+        break;
+      }
+      release(&pp->lock);
+    }
+    if (p == 0)
+      return -1;
+    if (p->state == RUNNING) { // unsafe to walk a running remote process
+      release(&p->lock);
+      return -1;
+    }
+  } else {
+    acquire(&p->lock);
+  }
+
+  printk("vmprint: pid=%d name=%s sz=0x%lx\n", p->pid, p->name, p->sz);
+  vmprint(p->pagetable);
+  release(&p->lock);
+  return 0;
+}
+
+// Query the attributes of the page-table entry for a virtual address.
+uint64
+sys_pteget(void)
+{
+  uint64 va, addr;
+  struct pteinfo info;
+
+  argaddr(0, &va);
+  argaddr(1, &addr);
+
+  int ok = vmpteget(myproc()->pagetable, va, &info);
+  if (copyout(myproc()->pagetable, myproc()->sz, addr, (char *)&info,
+              sizeof(info)) < 0)
+    return -1;
+  return ok; // 0 = mapped, -1 = not mapped (info.valid == 0)
+}
+
+// Snapshot sequence number for the shared kernel-data page.
+static int kshare_seq = 0;
+
+// Build a read-only snapshot of kernel data (system counters + the proc
+// table) and map it into the calling process at KSHARE_VA. Returns the user
+// virtual address of the snapshot, or -1 on error.
+static uint64
+kshare_map(struct proc *p, int type)
+{
+  if (type != KSHARE_TYPE_SYSINFO)
+    return -1;
+
+  kshare_cleanup(p->pagetable); // drop any previous snapshot mapping
+
+  char *page = kalloc();
+  if (page == 0)
+    return -1;
+
+  struct kshare_hdr *hdr = (struct kshare_hdr *)page;
+  struct kshare_sysinfo *info =
+    (struct kshare_sysinfo *)(page + sizeof(struct kshare_hdr));
+
+  hdr->magic = KSHARE_MAGIC;
+  hdr->version = KSHARE_VERSION;
+  hdr->type = KSHARE_TYPE_SYSINFO;
+  hdr->len = sizeof(struct kshare_sysinfo);
+  hdr->seq = kshare_seq++;
+
+  info->ncpu = NCPU;
+  info->nproc = 0;
+  acquire(&tickslock);
+  info->ticks = ticks;
+  release(&tickslock);
+
+  for (int i = 0; i < NPROC; i++) {
+    struct proc *pp = &proc[i];
+    acquire(&pp->lock);
+    if (pp->state != UNUSED) {
+      struct kshare_proc *kp = &info->procs[info->nproc++];
+      kp->pid = pp->pid;
+      kp->state = pp->state;
+      kp->sz = pp->sz;
+      safestrcpy(kp->name, pp->name, sizeof(kp->name));
+    }
+    release(&pp->lock);
+  }
+
+  // Map read-only (V|R|U, never W) so user space cannot modify kernel data.
+  if (mappages(p->pagetable, KSHARE_VA, PGSIZE, (uint64)page, PTE_R | PTE_U) !=
+      0) {
+    kfree(page);
+    return -1;
+  }
+  return KSHARE_VA;
+}
+
+// Remove the shared snapshot page if one is mapped (also called on process
+// exit, before the page table is freed, so freewalk() never sees a stray leaf).
+void
+kshare_cleanup(pagetable_t pagetable)
+{
+  uvmunmap(pagetable, KSHARE_VA, 1, 1);
+}
+
+uint64
+sys_kshare(void)
+{
+  int type;
+  argint(0, &type);
+  return kshare_map(myproc(), type);
+}
+
+uint64
+sys_kshareunmap(void)
+{
+  kshare_cleanup(myproc()->pagetable);
+  return 0;
+}
+
+// Configure superpages: op 0 = map npages 2MB pages at va, op 1 = unmap.
+uint64
+sys_superpage(void)
+{
+  uint64 va;
+  int npages, op;
+  argaddr(0, &va);
+  argint(1, &npages);
+  argint(2, &op);
+
+  if (npages < 1 || npages > 8)
+    return -1;
+
+  if (op == 0) {
+    for (int i = 0; i < npages; i++) {
+      uint64 v = va + (uint64)i * SUPERPAGE_SIZE;
+      void *pa = kalloc_super();
+      if (pa == 0)
+        return -1;
+      if (superpage_map(myproc()->pagetable, v, (uint64)pa) != 0) {
+        kfree_super(pa);
+        return -1;
+      }
+    }
+    return 0;
+  } else if (op == 1) {
+    for (int i = 0; i < npages; i++) {
+      uint64 v = va + (uint64)i * SUPERPAGE_SIZE;
+      if (superpage_unmap(myproc()->pagetable, v) != 0)
+        return -1;
+    }
+    return 0;
+  }
+  return -1;
 }

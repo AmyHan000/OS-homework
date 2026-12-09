@@ -63,8 +63,8 @@ main(void)
 
   printf("bigfile test start\n");
 
-  unlink("bigfile");
-  fd = open("bigfile", O_CREATE | O_RDWR);
+  unlink("big.dat");
+  fd = open("big.dat", O_CREATE | O_RDWR);
   if(fd < 0){
     printf("open bigfile failed\n");
     exit(1);
@@ -73,14 +73,14 @@ main(void)
     exit(1);
   close(fd);
 
-  fd = open("bigfile", O_RDONLY);
+  fd = open("big.dat", O_RDONLY);
   if(fd < 0 || check_pattern(fd, BIG, 0) < 0){
     printf("bigfile readback failed\n");
     exit(1);
   }
   close(fd);
 
-  if(stat("bigfile", &st) < 0 || st.size != BIG)
+  if(stat("big.dat", &st) < 0 || st.size != BIG)
     printf("stat size %d (expect %d)\n", (int)st.size, BIG);
   else
     printf("bigfile size=%d ok\n", (int)st.size);
@@ -95,7 +95,7 @@ main(void)
   printf("small file regression ok\n");
 
   // deleting bigfile must free its blocks: a 1.7MB file must fit.
-  unlink("bigfile");
+  unlink("big.dat");
   unlink("reuse");
   fd = open("reuse", O_CREATE | O_RDWR);
   if(fd < 0){

@@ -189,7 +189,11 @@ UPROGS=\
 	$U/_trace\
 	$U/_procinfo\
 	$U/_sandbox\
-	$(addprefix $U/_,$(SYSCALL_TESTS))
+	$(addprefix $U/_,$(SYSCALL_TESTS))\
+	$U/_cowtest\
+	$U/_memquery\
+	$U/_ksharet\
+	$U/_superpaget
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

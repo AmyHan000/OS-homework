@@ -113,6 +113,11 @@ extern uint64 sys_getcpuid(void);
 extern uint64 sys_getlevel(void);
 extern uint64 sys_rwinc(void);
 extern uint64 sys_rwget(void);
+extern uint64 sys_vmprint(void);
+extern uint64 sys_pteget(void);
+extern uint64 sys_kshare(void);
+extern uint64 sys_kshareunmap(void);
+extern uint64 sys_superpage(void);
 
 // D's trap / filesystem interfaces (numbers 48-50).
 extern uint64 sys_backtrace(void);
@@ -132,6 +137,8 @@ static const struct syscall_entry syscalls[] = {
   SYSCALL(mknod),   SYSCALL(unlink), SYSCALL(link),   SYSCALL(mkdir),
   SYSCALL(close),   SYSCALL(sync),   SYSCALL(trace),  SYSCALL(procinfo),
   SYSCALL(sandbox),
+  SYSCALL(vmprint), SYSCALL(pteget), SYSCALL(kshare), SYSCALL(kshareunmap),
+  SYSCALL(superpage),
   SYSCALL(setmlfq), SYSCALL(getcpuid), SYSCALL(getlevel), SYSCALL(rwinc),
   SYSCALL(rwget),
   SYSCALL(backtrace), SYSCALL(timer), SYSCALL(symlink),

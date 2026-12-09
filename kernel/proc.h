@@ -128,3 +128,5 @@ struct proc {
   uint timer_periodic;
   uint timer_expirations;
 };
+
+extern struct proc proc[NPROC];

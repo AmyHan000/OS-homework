@@ -130,18 +130,19 @@ static uint64 sys_sandbox(void);
 // Keep the handler and its trace name in the same table entry.
 #define SYSCALL(name) [SYS_##name] = {sys_##name, #name}
 static const struct syscall_entry syscalls[] = {
-  SYSCALL(fork),    SYSCALL(exit),   SYSCALL(wait),   SYSCALL(pipe),
-  SYSCALL(read),    SYSCALL(kill),   SYSCALL(exec),   SYSCALL(fstat),
-  SYSCALL(chdir),   SYSCALL(dup),    SYSCALL(getpid), SYSCALL(sbrk),
-  SYSCALL(pause),   SYSCALL(uptime), SYSCALL(open),   SYSCALL(write),
-  SYSCALL(mknod),   SYSCALL(unlink), SYSCALL(link),   SYSCALL(mkdir),
-  SYSCALL(close),   SYSCALL(sync),   SYSCALL(trace),  SYSCALL(procinfo),
-  SYSCALL(sandbox),
-  SYSCALL(vmprint), SYSCALL(pteget), SYSCALL(kshare), SYSCALL(kshareunmap),
-  SYSCALL(superpage),
-  SYSCALL(setmlfq), SYSCALL(getcpuid), SYSCALL(getlevel), SYSCALL(rwinc),
-  SYSCALL(rwget),
-  SYSCALL(backtrace), SYSCALL(timer), SYSCALL(symlink),
+  SYSCALL(fork),    SYSCALL(exit),        SYSCALL(wait),
+  SYSCALL(pipe),    SYSCALL(read),        SYSCALL(kill),
+  SYSCALL(exec),    SYSCALL(fstat),       SYSCALL(chdir),
+  SYSCALL(dup),     SYSCALL(getpid),      SYSCALL(sbrk),
+  SYSCALL(pause),   SYSCALL(uptime),      SYSCALL(open),
+  SYSCALL(write),   SYSCALL(mknod),       SYSCALL(unlink),
+  SYSCALL(link),    SYSCALL(mkdir),       SYSCALL(close),
+  SYSCALL(sync),    SYSCALL(trace),       SYSCALL(procinfo),
+  SYSCALL(sandbox), SYSCALL(vmprint),     SYSCALL(pteget),
+  SYSCALL(kshare),  SYSCALL(kshareunmap), SYSCALL(superpage),
+  SYSCALL(setmlfq), SYSCALL(getcpuid),    SYSCALL(getlevel),
+  SYSCALL(rwinc),   SYSCALL(rwget),       SYSCALL(backtrace),
+  SYSCALL(timer),   SYSCALL(symlink),
 };
 #undef SYSCALL
 

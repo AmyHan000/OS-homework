@@ -330,10 +330,8 @@ freeproc(struct proc *p)
   if (p->trapframe)
     kfree((void *)p->trapframe);
   p->trapframe = 0;
-  if (p->pagetable) {
-    kshare_cleanup(p->pagetable); // unmap any shared kernel-data snapshot page
+  if (p->pagetable)
     proc_freepagetable(p->pagetable, p->sz);
-  }
   p->pagetable = 0;
   p->sz = 0;
   p->pid = 0;
@@ -385,6 +383,11 @@ proc_pagetable(struct proc *p)
 void
 proc_freepagetable(pagetable_t pagetable, uint64 sz)
 {
+  // Drop per-process special mappings (kshare snapshot, 2MB superpages)
+  // before freewalk(), which requires that no leaf mappings are left. This
+  // covers both process exit and exec.
+  kshare_cleanup(pagetable);
+  superpage_cleanup(pagetable);
   uvmunmap(pagetable, TRAMPOLINE, 1, 0);
   uvmunmap(pagetable, TRAPFRAME, 1, 0);
   uvmfree(pagetable, sz);

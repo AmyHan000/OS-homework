@@ -53,6 +53,44 @@ main(void)
     printf("ksharet: kshareunmap failed\n");
     exit(1);
   }
+
+  // A mapped kshare page must also be dropped on process exit and on exec,
+  // before the old page table is freed.
+  int pid = fork();
+  if (pid < 0) {
+    printf("ksharet: fork failed\n");
+    exit(1);
+  }
+  if (pid == 0) {
+    if (kshare(KSHARE_TYPE_SYSINFO) != (uint64)KSHARE_VA)
+      exit(1);
+    exit(0); // exit with the snapshot still mapped
+  }
+  int status;
+  if (wait(&status) != pid || status != 0) {
+    printf("ksharet: exit cleanup failed\n");
+    exit(1);
+  }
+  printf("ksharet: exit cleanup ok\n");
+
+  pid = fork();
+  if (pid < 0) {
+    printf("ksharet: fork failed\n");
+    exit(1);
+  }
+  if (pid == 0) {
+    if (kshare(KSHARE_TYPE_SYSINFO) != (uint64)KSHARE_VA)
+      exit(1);
+    char *argv[] = {"echo", "ksharet: kshare+exec ok", 0};
+    exec("/echo", argv);
+    exit(1);
+  }
+  if (wait(&status) != pid || status != 0) {
+    printf("ksharet: kshare+exec cleanup failed\n");
+    exit(1);
+  }
+  printf("ksharet: kshare+exec cleanup ok\n");
+
   printf("ksharet: all tests passed\n");
   exit(0);
 }

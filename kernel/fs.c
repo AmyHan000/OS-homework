@@ -806,7 +806,6 @@ namex_at(struct inode *base, char *path, int nameiparent, char *name,
 {
   struct inode *ip, *next;
   char newpath[MAXPATH];
-  char tmpname[DIRSIZ];
   int n, rl, tl;
 
   if (*path == '/')
@@ -879,8 +878,12 @@ namex_at(struct inode *base, char *path, int nameiparent, char *name,
         base2 = idup(ip);
       iput(ip);
 
+      // Resolve the expanded target with the same parent-lookup mode: when
+      // the caller asked for the parent, the recursion must return the parent
+      // of the final component and fill `name` (e.g. "dlink/f" -> dir "d" +
+      // name "f"), not the final inode itself.
       struct inode *res =
-        namex_at(base2, newpath, 0, tmpname, follow, depth + 1);
+        namex_at(base2, newpath, nameiparent, name, follow, depth + 1);
       if (base2)
         iput(base2);
       return res;

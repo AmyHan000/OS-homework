@@ -174,7 +174,7 @@ int kref_get(void *pa);     // 返回当前计数；非法页返回 -1
 
 - `kalloc()` 和 `kalloc_super()` 分配的页初始引用计数为 1。
 - `kref_*` 仅用于 `kalloc()` 分配的 4KB 页；超级页生命周期由 B 用 `kalloc_super`/`kfree_super` 管理。
-- `kfree(pa)` 与 `kref_dec(pa)` 都表示“释放一个引用”：计数减 1，归零时页面才回到空闲链表；计数异常（下溢）时 `panic`（`kref_dec` 返回 -1）。
+- `kfree(pa)` 与 `kref_dec(pa)` 都表示“释放一个引用”：计数减 1，归零时页面才回到空闲链表。`kref_dec()` 对非法页或下溢返回 -1，由调用方处理；`kfree()` 对非法页或下溢直接 `panic`。
 - 共享页应使用 `kref_inc()` 增加引用，用 `kref_dec()` 逐个释放；`kref_dec()` 归零时已自行回收，调用方不要再调用 `kfree()`。
 - 分配失败统一返回 0；调用方必须处理并向上返回错误。
 - 超级页映射要求物理地址和虚拟地址都 2MB 对齐；B 负责选择合适的用户虚拟地址和 PTE 标志。
@@ -304,5 +304,21 @@ struct kshare_hdr {
 - 构建：WSL2 Ubuntu 24.04，RISC-V GCC 13.3.0，QEMU 8.2.2，`make clean && make kernel/kernel fs.img` 通过；CI 的 `make fmt` 检查通过（clang-format）。
 - 模块测试（`tests/integration/run_all.py`，CPUS=3）：`rwlocktest/cputest/affinitytest/schedstress/mlfqtest`、`trace_test/sandbox_test/cli_test/pid_test/procinfo_test`、`cowtest/memquery/ksharet/superpaget`、`backtrace/timer/bigfile/symlink` 全部通过；`usertests -q` 输出 `ALL TESTS PASSED`。
 - 日志：`results/integration/2026-12-09-integration.log`、`2026-12-09-usertests.log`；集成过程记录见 `records/集成测试记录.md`。
+
+## 14. 集成修复（2026-12-10）
+
+复核 `main` 后发现并修复以下内核崩溃/越权路径（分支 `fix/integration-hardening`）：
+
+- **超大页伪造 PTE**：`walk()` 不再把 level-1 超级页叶子当成下级页表，`copyin/copyout` 不会跟随用户可写的伪造 PTE；`vmfault`/`uvmunmap` 对超级页区间也改为安全失败/跳过。
+- **符号链接父路径**：`namex_at` 跟随中间符号链接时保持 `nameiparent` 语义，经链接目录的 `unlink/link/mkdir` 不再触发 `dirlookup not DIR`。
+- **退出/exec 清理**：`proc_freepagetable()` 统一清理 kshare 快照页与超级页，进程退出或 exec 不再触发 `freewalk: leaf`。
+- **`vmprint(0)`**：拒绝 0 号 pid 和空页表槽位，返回 -1 而不是解引用空指针。
+
+新增回归：`superpaget`（伪造 PTE、带超级页退出）、`ksharet`（kshare 退出/exec）、`symlink`（经链接目录 unlink/link）、`memquery`（`vmprint(0)`）。
+
+已知限制：
+
+- 由于 `walk()` 拒绝大页叶子，**超级页地址不能直接作为系统调用的用户缓冲区**（如 `read/write`）；超级页仅在用户态直接读写，测试按此设计。
+- `KSHARE_VA`（0x30000000）为共享快照保留地址，用户程序不应在该地址建立普通映射。
 
 接口变更流程：先更新本 README 的登记表/约定，再通知 A/B/C；涉及 syscall 由 A 核对，涉及 Makefile 由 C 合并，涉及文件系统由 D 处理。未登记的接口不作为合并依据。

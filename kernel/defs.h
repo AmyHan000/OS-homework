@@ -197,6 +197,7 @@ void            vmprint(pagetable_t);
 int             vmpteget(pagetable_t, uint64, struct pteinfo *);
 int             superpage_map(pagetable_t, uint64, uint64);
 int             superpage_unmap(pagetable_t, uint64);
+void            superpage_cleanup(pagetable_t);
 void            kshare_cleanup(pagetable_t);
 
 // plic.c

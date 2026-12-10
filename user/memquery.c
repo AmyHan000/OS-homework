@@ -61,6 +61,13 @@ main(void)
   }
   printf("pteget(0x50000000): valid=%d (unmapped, expect 0)\n", info.valid);
 
+  // pid 0 must be rejected instead of walking an UNUSED slot's null table.
+  if (vmprint(0) != -1) {
+    printf("memquery: vmprint(0) not rejected\n");
+    exit(1);
+  }
+  printf("vmprint(0) rejected (no panic)\n");
+
   printf("memquery: all tests passed\n");
   exit(0);
 }

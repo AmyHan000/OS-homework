@@ -236,12 +236,20 @@ sys_vmprint(void)
   int pid;
   argint(0, &pid);
 
+  // pid 0 belongs to UNUSED process slots, which have no page table to print.
+  if (pid == 0)
+    return -1;
+
   struct proc *p = myproc();
   if (pid >= 0 && pid != p->pid) {
     p = 0;
     for (struct proc *pp = proc; pp < &proc[NPROC]; pp++) {
       acquire(&pp->lock);
       if (pp->pid == pid) {
+        if (pp->state == UNUSED || pp->pagetable == 0) {
+          release(&pp->lock);
+          return -1;
+        }
         p = pp;
         break;
       }

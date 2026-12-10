@@ -12,6 +12,8 @@ cleanup(void)
   unlink("loop1");
   unlink("loop2");
   unlink("rootlink");
+  unlink("dlink");
+  unlink("d/h");
   unlink("d/link");
   unlink("d/f");
   unlink("d");
@@ -97,6 +99,34 @@ main(void)
     printf("intermediate link failed\n");
   else
     printf("intermediate link ok\n");
+
+  // Operations whose parent directory is reached through a symlink must
+  // resolve to the target directory, not to the final inode.
+  if (symlink("d", "dlink") < 0) {
+    printf("dir link creation failed\n");
+    exit(1);
+  }
+  if (unlink("dlink/f") < 0) {
+    printf("unlink via dir link failed\n");
+    exit(1);
+  }
+  printf("unlink via dir link ok\n");
+
+  fd = open("d/f", O_CREATE | O_RDWR);
+  if (fd < 0 || write(fd, "subxx", 5) != 5) {
+    printf("recreate d/f failed\n");
+    exit(1);
+  }
+  close(fd);
+  if (link("target", "dlink/h") < 0) {
+    printf("link via dir link failed\n");
+    exit(1);
+  }
+  if (read5("d/h", "hello") < 0) {
+    printf("linked file via dir link unreadable\n");
+    exit(1);
+  }
+  printf("link via dir link ok\n");
 
   // dangling link
   if (symlink("nope", "dangling") < 0)

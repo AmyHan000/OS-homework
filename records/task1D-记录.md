@@ -30,7 +30,7 @@
 ## 3. 大文件（完成）
 
 - 方案：保持 `struct dinode` 布局不变，用 `dinode.minor` 记录寻址模式（0=传统一级间接，1=二级间接）；文件首次增长到原上限（12+256 块）以上时，在 `bmap` 中分配二级根块和一级间接块，复制原指针后转换。
-- `bmap`/`itrunc` 按模式分支；`MAXFILE` 改为 `NDIRECT + NINDIRECT²`（理论约 64MB，实际受 `fs.img` 2000 块限制）。
+- `bmap`/`itrunc` 按模式分支；`MAXFILE` 改为 `NDIRECT + NINDIRECT²`（理论约 64MB，实际受 `fs.img` 8192 块限制）。
 - 测试（`user/bigfile.c`）：写入/读回 300KB（超过原 268KB 上限）并校验、`stat` 大小；小文件回归；删除后创建 800KB 文件成功（证明块已释放）。
 - 日志：`results/filesystem/bigfile.log`。
 

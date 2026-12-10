@@ -105,6 +105,11 @@ walk(pagetable_t pagetable, uint64 va, int alloc)
   for (int level = 2; level > 0; level--) {
     pte_t *pte = &pagetable[PX(level, va)];
     if (*pte & PTE_V) {
+      // A valid leaf at an intermediate level is a huge page (e.g. the 2MB
+      // superpage from sys_superpage), not a page-table page. Its contents
+      // are user-writable, so descending into it would follow forged PTEs.
+      if (*pte & (PTE_R | PTE_W | PTE_X))
+        return 0;
       pagetable = (pagetable_t)PTE2PA(*pte);
     } else {
       if (!alloc || (pagetable = (pde_t *)kalloc()) == 0)
@@ -681,4 +686,24 @@ superpage_unmap(pagetable_t pagetable, uint64 va)
   *pte = 0;
   kfree_super((void *)pa);
   return 0;
+}
+
+// Unmap and free every superpage leaf in a user page table. Process exit and
+// exec must call this before freewalk(), which rejects any remaining leaf.
+void
+superpage_cleanup(pagetable_t pagetable)
+{
+  for (int i = 0; i < 512; i++) {
+    pte_t pte2 = pagetable[i];
+    if ((pte2 & PTE_V) == 0 || (pte2 & (PTE_R | PTE_W | PTE_X)) != 0)
+      continue; // empty entry (level-2 huge pages are never created here)
+    pte_t *l1 = (pte_t *)PTE2PA(pte2);
+    for (int j = 0; j < 512; j++) {
+      pte_t *pte = &l1[j];
+      if ((*pte & PTE_V) && (*pte & (PTE_R | PTE_W | PTE_X))) {
+        kfree_super((void *)PTE2PA(*pte));
+        *pte = 0;
+      }
+    }
+  }
 }

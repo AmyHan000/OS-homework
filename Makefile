@@ -9,10 +9,12 @@ OBJS = \
   $K/uart.o \
   $K/kalloc.o \
   $K/spinlock.o \
+  $K/rwlock.o \
   $K/string.o \
   $K/main.o \
   $K/vm.o \
   $K/proc.o \
+  $K/timer.o \
   $K/swtch.o \
   $K/trampoline.o \
   $K/trap.o \
@@ -115,6 +117,24 @@ $U/usys.S : $U/usys.pl
 $U/usys.o : $U/usys.S
 	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
 
+# C's task-1 test programs live under tests/<module>/ (see README.md §3).
+# Explicit rules (rather than a cross-directory pattern rule) so that older
+# GNU make versions (e.g. macOS's 3.81) resolve them reliably too.
+$U/rwlocktest.o: tests/smp/rwlocktest.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$U/mlfqtest.o: tests/scheduler/mlfqtest.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$U/cputest.o: tests/scheduler/cputest.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$U/affinitytest.o: tests/scheduler/affinitytest.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$U/schedstress.o: tests/scheduler/schedstress.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
 $U/_forktest: $U/forktest.o $(ULIB)
 	# forktest has less library code linked in - needs to be small
 	# in order to be able to max out the proc table.
@@ -129,6 +149,12 @@ mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
 # details:
 # http://www.gnu.org/software/make/manual/html_node/Chained-Rules.html
 .PRECIOUS: %.o
+
+SYSCALL_TESTS = trace_test sandbox_test cli_test pid_test procinfo_test
+SYSCALL_TEST_OBJS = $(addprefix $U/,$(addsuffix .o,$(SYSCALL_TESTS)))
+
+$(SYSCALL_TEST_OBJS): $U/%.o: tests/syscall/%.c
+	$(COMPILE.c) $(OUTPUT_OPTION) $<
 
 UPROGS=\
 	$U/_cat\
@@ -150,7 +176,24 @@ UPROGS=\
 	$U/_logstress\
 	$U/_forphan\
 	$U/_dorphan\
+	$U/_backtrace\
+	$U/_timer\
+	$U/_bigfile\
+	$U/_symlink\
 	$U/_sync\
+	$U/_rwlocktest\
+	$U/_mlfqtest\
+	$U/_cputest\
+	$U/_affinitytest\
+	$U/_schedstress\
+	$U/_trace\
+	$U/_procinfo\
+	$U/_sandbox\
+	$(addprefix $U/_,$(SYSCALL_TESTS))\
+	$U/_cowtest\
+	$U/_memquery\
+	$U/_ksharet\
+	$U/_superpaget
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

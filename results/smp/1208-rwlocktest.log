@@ -1,0 +1,10 @@
+# cmd: rw  (CPUS=3)  date: 2026-12-08
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ rwlocktest
+rwlocktest: OK: 6 writers x 2000 = 12000, 3 readers, 2 ticks
+$ QEMU: Terminated

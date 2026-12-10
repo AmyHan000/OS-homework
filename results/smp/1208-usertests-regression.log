@@ -1,0 +1,60 @@
+# cmd: usertests subset (forkfork/reparent/sbrkbasic/exitwait/pipe1/forkforkfork)  CPUS=3  date: 2026-12-08
+
+xv6 kernel is booting
+
+kalloc selftest: refs inc=2 get=2 dec=1
+kalloc selftest: superpage 0x0000000087000000 2MB-aligned rw OK
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ usertests forkfork
+usertests starting
+test forkfork: OK
+ALL TESTS PASSED
+$ usertests reparent
+usertests starting
+test reparent: OK
+ALL TESTS PASSED
+$ usertests sbrkbasic
+usertests starting
+test sbrkbasic: OK
+ALL TESTS PASSED
+$ usertests exitwait
+usertests starting
+test exitwait: OK
+ALL TESTS PASSED
+$ usertests pipe1
+usertests starting
+test pipe1: OK
+ALL TESTS PASSED
+$ usertests forkforkfork
+usertests starting
+test forkforkfork: OK
+ALL TESTS PASSED
+$ QEMU: Terminated
+
+# second batch: copyin copyout copyinstr1 stacktest sbrkmuch sbrkfail killstatus twochildren sharedfd concreate linkunlink unlinkcwd
+$ usertests copyin
+ALL TESTS PASSED
+$ usertests copyout
+ALL TESTS PASSED
+$ usertests copyinstr1
+ALL TESTS PASSED
+$ usertests stacktest
+ALL TESTS PASSED
+$ usertests sbrkmuch
+ALL TESTS PASSED
+$ usertests sbrkfail
+ALL TESTS PASSED
+$ usertests killstatus
+ALL TESTS PASSED
+$ usertests starting
+ALL TESTS PASSED
+$ usertests starting
+ALL TESTS PASSED
+$ usertests starting
+ALL TESTS PASSED
+$ usertests starting
+ALL TESTS PASSED
+$ usertests unlinkcwd
+ALL TESTS PASSED

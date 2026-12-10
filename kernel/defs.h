@@ -5,10 +5,12 @@ struct file;
 struct inode;
 struct pipe;
 struct proc;
+struct procinfo;
 struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct pteinfo;
 
 // bio.c
 void            binit(void);
@@ -49,6 +51,7 @@ void            iunlockput(struct inode*);
 void            iupdate(struct inode*);
 int             namecmp(const char*, const char*);
 struct inode*   namei(char*);
+struct inode*   namei_nofollow(char*);
 struct inode*   nameiparent(char*, char*);
 int             readi(struct inode*, int, uint64, uint, uint);
 void            stati(struct inode*, struct stat*);
@@ -57,9 +60,20 @@ void            itrunc(struct inode*);
 void            ireclaim(int);
 
 // kalloc.c
+#define SUPERPAGE_SHIFT 21
+#define SUPERPAGE_SIZE  (1UL << SUPERPAGE_SHIFT) // 2MB
+
 void*           kalloc(void);
 void            kfree(void *);
 void            kinit(void);
+void*           kalloc_super(void);
+void            kfree_super(void *);
+int             kref_inc(void *);
+int             kref_dec(void *);
+int             kref_get(void *);
+
+// rwlock.c
+void            rwlock_init(void);
 
 // log.c
 void            initlog(int, struct superblock*);
@@ -79,6 +93,7 @@ void            panic(char*) __attribute__((noreturn));
 void            printkinit(void);
 
 // proc.c
+int             proc_snapshot(int, struct procinfo *);
 int             cpuid(void);
 void            kexit(int);
 int             kfork(void);
@@ -95,6 +110,8 @@ void            procinit(void);
 void            scheduler(void) __attribute__((noreturn));
 void            sched(void);
 void            sleep_prepare(void*);
+void            backtrace(void);
+void            timer_tick(struct proc*);
 void            sleep(void);
 void            userinit(void);
 int             kwait(uint64);
@@ -103,6 +120,11 @@ void            yield(void);
 int             either_copyout(int user_dst, uint64 dst, void *src, uint64 len);
 int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void            procdump(void);
+// MLFQ scheduling (Task 1, item 8).
+void            enqueue(struct proc*, int, int);
+void            boost_all(void);
+void            sched_tick(struct proc*);
+void            sched_boost(void);
 
 // swtch.S
 void            swtch(struct context*, struct context*);
@@ -160,6 +182,7 @@ pagetable_t     uvmcreate(void);
 uint64          uvmalloc(pagetable_t, uint64, uint64, int);
 uint64          uvmdealloc(pagetable_t, uint64, uint64);
 int             uvmcopy(pagetable_t, pagetable_t, uint64);
+int             cowfault(pagetable_t, uint64);
 void            uvmfree(pagetable_t, uint64);
 void            uvmunmap(pagetable_t, uint64, uint64, int);
 void            uvmclear(pagetable_t, uint64);
@@ -170,6 +193,11 @@ int             copyin(pagetable_t, uint64, char *, uint64, uint64);
 int             copyinstr(pagetable_t, uint64, char *, uint64, uint64);
 int             ismapped(pagetable_t, uint64);
 uint64          vmfault(pagetable_t, uint64, uint64, int);
+void            vmprint(pagetable_t);
+int             vmpteget(pagetable_t, uint64, struct pteinfo *);
+int             superpage_map(pagetable_t, uint64, uint64);
+int             superpage_unmap(pagetable_t, uint64);
+void            kshare_cleanup(pagetable_t);
 
 // plic.c
 void            plicinit(void);

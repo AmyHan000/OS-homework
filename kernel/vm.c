@@ -7,6 +7,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "fs.h"
+#include "memtool.h"
 
 /*
  * the kernel's page table.
@@ -301,28 +302,70 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   pte_t *pte;
   uint64 pa, i;
   uint flags;
-  char *mem;
 
   for (i = 0; i < sz; i += PGSIZE) {
     if ((pte = walk(old, i, 0)) == 0)
-      continue; // page table entry hasn't been allocated
+      continue; // page table entry hasn't been allocated (lazy sbrk)
     if ((*pte & PTE_V) == 0)
-      continue; // physical page hasn't been allocated
+      continue; // physical page hasn't been allocated (lazy sbrk)
     pa = PTE2PA(*pte);
     flags = PTE_FLAGS(*pte);
-    if ((mem = kalloc()) == 0)
-      goto err;
-    memmove(mem, (char *)pa, PGSIZE);
-    if (mappages(new, i, PGSIZE, (uint64)mem, flags) != 0) {
-      kfree(mem);
-      goto err;
+
+    // Copy-on-write: instead of copying the page now, share it read-only
+    // between parent and child. A later write fault (cowfault) gives the
+    // writer a private copy. Pages already marked COW stay COW and gain one
+    // more sharer.
+    if (flags & PTE_W) {
+      *pte = (*pte & ~PTE_W) | PTE_COW; // parent page -> read-only + COW
+      flags = (flags & ~PTE_W) | PTE_COW;
     }
+    if (mappages(new, i, PGSIZE, pa, flags) != 0)
+      goto err;
+    kref_inc((void *)pa); // one more page table now references this page
   }
   return 0;
 
 err:
   uvmunmap(new, 0, i / PGSIZE, 1);
   return -1;
+}
+
+// Handle a copy-on-write page fault: a store to a page that is mapped
+// read-only with PTE_COW. If the page is still shared, give the faulting
+// process a private, writable copy and release its reference to the shared
+// page; if it is the only reference left, just make it writable again.
+// Returns 0 on success, -1 if va is not a COW page (or out of memory).
+int
+cowfault(pagetable_t pagetable, uint64 va)
+{
+  pte_t *pte;
+  uint64 pa;
+  uint flags;
+  char *mem;
+
+  if (va >= MAXVA)
+    return -1;
+  va = PGROUNDDOWN(va);
+  if ((pte = walk(pagetable, va, 0)) == 0)
+    return -1;
+  if ((*pte & PTE_V) == 0 || (*pte & PTE_U) == 0 || (*pte & PTE_COW) == 0)
+    return -1;
+
+  pa = PTE2PA(*pte);
+  flags = (PTE_FLAGS(*pte) & ~PTE_COW) | PTE_W;
+
+  if (kref_get((void *)pa) == 1) {
+    // Last reference: nobody else shares it, so no copy is needed.
+    *pte = PA2PTE(pa) | flags | PTE_V;
+    return 0;
+  }
+
+  if ((mem = kalloc()) == 0)
+    return -1;
+  memmove(mem, (void *)pa, PGSIZE);
+  *pte = PA2PTE((uint64)mem) | flags | PTE_V;
+  kref_dec((void *)pa); // drop this process's reference to the shared page
+  return 0;
 }
 
 // mark a PTE invalid for user access.
@@ -360,6 +403,14 @@ copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
     }
 
     pte = walk(pagetable, va0, 0);
+    // copyout writes into user memory; if the target page is copy-on-write,
+    // give this process a private writable page first.
+    if ((*pte & PTE_COW) != 0) {
+      if (cowfault(pagetable, va0) != 0)
+        return -1;
+      pa0 = walkaddr(pagetable, va0);
+      pte = walk(pagetable, va0, 0);
+    }
     // forbid copyout over read-only user text pages.
     if ((*pte & PTE_W) == 0)
       return -1;
@@ -487,5 +538,147 @@ ismapped(pagetable_t pagetable, uint64 va)
   if (*pte & PTE_V) {
     return 1;
   }
+  return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Task 1, item 4: page-table tools (mapping diagram + entry attributes).
+// ---------------------------------------------------------------------------
+
+// Print one level of the page table, recursing into lower levels. `level`
+// is the current Sv39 level (2, 1, 0); `va` is the virtual-address prefix
+// accumulated while descending.
+static void
+vmprintrec(pagetable_t pagetable, int level, uint64 va)
+{
+  for (int i = 0; i < 512; i++) {
+    pte_t pte = pagetable[i];
+    if ((pte & PTE_V) == 0)
+      continue;
+    uint64 pa = PTE2PA(pte);
+    uint64 child_va = va | ((uint64)i << (PGSHIFT + 9 * level));
+
+    for (int s = 0; s < 3 - level; s++)
+      printk("  ");
+    printk("L%d[%d]: pa=0x%lx", level, i, pa);
+
+    if (level > 0 && (pte & (PTE_R | PTE_W | PTE_X)) == 0) {
+      // Not a leaf: points to the next page-table level.
+      printk("\n");
+      vmprintrec((pagetable_t)pa, level - 1, child_va);
+    } else {
+      // Leaf entry: print the virtual address and permission bits.
+      printk(" va=0x%lx %c%c%c%c%c\n", child_va, (pte & PTE_R) ? 'r' : '-',
+             (pte & PTE_W) ? 'w' : '-', (pte & PTE_X) ? 'x' : '-',
+             (pte & PTE_U) ? 'u' : '-', (pte & PTE_COW) ? 'C' : '-');
+    }
+  }
+}
+
+// Print the whole page-table mapping diagram (virtual -> physical, per level).
+void
+vmprint(pagetable_t pagetable)
+{
+  printk("page table 0x%lx\n", (uint64)pagetable);
+  vmprintrec(pagetable, 2, 0);
+}
+
+// Fill *out with the attributes of the page-table entry for `va`.
+// Returns 0 on success; -1 if va is not mapped (out->valid == 0).
+int
+vmpteget(pagetable_t pagetable, uint64 va, struct pteinfo *out)
+{
+  pte_t *pte;
+
+  if (va >= MAXVA) {
+    out->valid = 0;
+    out->va = va;
+    out->pa = 0;
+    out->flags = 0;
+    out->readable = out->writable = out->executable = out->user = out->cow = 0;
+    return -1;
+  }
+  va = PGROUNDDOWN(va);
+  out->va = va;
+  if ((pte = walk(pagetable, va, 0)) == 0 || (*pte & PTE_V) == 0) {
+    out->valid = 0;
+    out->pa = 0;
+    out->flags = 0;
+    out->readable = out->writable = out->executable = out->user = out->cow = 0;
+    return -1;
+  }
+
+  out->valid = 1;
+  out->pa = PTE2PA(*pte);
+  out->flags = PTE_FLAGS(*pte);
+  out->readable = (*pte & PTE_R) != 0;
+  out->writable = (*pte & PTE_W) != 0;
+  out->executable = (*pte & PTE_X) != 0;
+  out->user = (*pte & PTE_U) != 0;
+  out->cow = (*pte & PTE_COW) != 0;
+  return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Task 1, item 4: configurable 2MB superpages.
+// ---------------------------------------------------------------------------
+
+// Walk down to the level-1 page table and return a pointer to the PTE that
+// covers a 2MB region (a superpage leaf lives at Sv39 level 1). `alloc`
+// controls whether intermediate page-table pages are created.
+static pte_t *
+walk_super(pagetable_t pagetable, uint64 va, int alloc)
+{
+  if (va >= MAXVA)
+    return 0;
+
+  pte_t *pte2 = &pagetable[PX(2, va)];
+  pagetable_t l1;
+  if (*pte2 & PTE_V) {
+    l1 = (pagetable_t)PTE2PA(*pte2);
+  } else {
+    if (!alloc || (l1 = (pagetable_t)kalloc()) == 0)
+      return 0;
+    memset(l1, 0, PGSIZE);
+    *pte2 = PA2PTE(l1) | PTE_V;
+  }
+  return &l1[PX(1, va)];
+}
+
+// Map a 2MB superpage: pa (2MB-aligned, from kalloc_super) at va (2MB-aligned)
+// as a writable user leaf PTE at level 1. Returns 0 on success, -1 on error.
+int
+superpage_map(pagetable_t pagetable, uint64 va, uint64 pa)
+{
+  if ((va % SUPERPAGE_SIZE) != 0 || (pa % SUPERPAGE_SIZE) != 0)
+    return -1;
+
+  pte_t *pte = walk_super(pagetable, va, 1);
+  if (pte == 0)
+    return -1;
+  if (*pte & PTE_V)
+    return -1; // the 2MB region is already in use
+
+  *pte = PA2PTE(pa) | PTE_V | PTE_R | PTE_W | PTE_U;
+  return 0;
+}
+
+// Unmap a 2MB superpage at va and free its physical page. Returns 0 on
+// success, -1 if va is not a superpage leaf.
+int
+superpage_unmap(pagetable_t pagetable, uint64 va)
+{
+  if ((va % SUPERPAGE_SIZE) != 0)
+    return -1;
+
+  pte_t *pte = walk_super(pagetable, va, 0);
+  if (pte == 0 || (*pte & PTE_V) == 0)
+    return -1;
+  if ((*pte & (PTE_R | PTE_W | PTE_X)) == 0)
+    return -1; // not a leaf: points to a lower-level page table
+
+  uint64 pa = PTE2PA(*pte);
+  *pte = 0;
+  kfree_super((void *)pa);
   return 0;
 }

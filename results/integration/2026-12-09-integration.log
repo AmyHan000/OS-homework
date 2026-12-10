@@ -1,0 +1,213 @@
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ 
+========== echo INTEGRATION_START ==========
+echo INTEGRATION_START
+INTEGRATION_START
+$ 
+========== rwlocktest ==========
+rwlocktest
+rwlocktest: OK: 6 writers x 2000 = 12000, 3 readers, 2 ticks
+$ 
+========== cputest ==========
+cputest
+==== multi-core load balance / work stealing (CPUS=3) ====
+Forking 9 short CPU-bound children; each reports where it ran.
+
+  child 0 (pid 15): cpu0=1 cpu1=483 cpu2=0
+  child 1 (pid 16): cpu0=145 cpu1=0 cpu2=0
+  child 2 (pid 17): cpu0=167 cpu1=0 cpu2=0
+  child 3 (pid 18): cpu0=142 cpu1=0 cpu2=0
+  child 4 (pid 19): cpu0=140 cpu1=0 cpu2=0
+  child 5 (pid 20): cpu0=154 cpu1=0 cpu2=0
+  child 6 (pid 21): cpu0=71 cpu1=0 cpu2=388
+  child 7 (pid 22): cpu0=73 cpu1=502 cpu2=0
+  child 8 (pid 23): cpu0=0 cpu1=0 cpu2=571
+
+  total samples: cpu0=893 cpu1=985 cpu2=959
+  all 9 children finished (no deadlock, no lost process)
+  => all three cores carried work, spread out by stealing
+$ 
+========== affinitytest ==========
+affinitytest
+==== cache-affinity test (CPUS=3) ====
+Background hogs fill the cpus; a sleeper wakes 40 times.
+With cache affinity it should keep waking on one cpu.
+
+  sleeper (pid 28) woke on: cpu0=40 cpu1=0 cpu2=0
+
+  => the dominant cpu should be far above the others
+==== affinitytest done ====
+$ 
+========== schedstress ==========
+schedstress
+==== scheduler concurrency stress (CPUS=3) ====
+40 children: mass fork + sleep + exit, all must be reaped.
+
+  10/40 children reaped
+  20/40 children reaped
+  30/40 children reaped
+  40/40 children reaped
+  PASS: all 40 children reaped (no deadlock, no lost process)
+$ 
+========== mlfqtest ==========
+mlfqtest
+==== MLFQ scheduling test (run with: make qemu CPUS=1) ====
+
+[1] Two CPU-bound processes: both sink 0 -> 1 -> 2, and the
+    periodic boost lifts a queued one back to 0 (~every 100 ticks).
+    P1 t=0 level=0
+    P2 t=0 level=0
+    P1 t=2 level=1
+    P2 t=2 level=1
+    P1 t=6 level=2
+    P2 t=6 level=2
+    P1 done
+    P2 done
+
+[2] Same load, two behaviours (I/O-bound vs CPU-bound):
+    cpu t=0 level=0
+    cpu t=2 level=1
+    cpu t=6 level=2
+    io  wake#10 level=0
+    io  wake#20 level=0
+    io  wake#30 level=0
+    io  wake#40 level=0
+    io done
+    cpu done
+
+[3] Equal work, different starting levels -> Q0, Q1, Q2 finish order:
+    finish order: Q0 -> Q1 -> Q2
+
+==== mlfqtest done ====
+$ 
+========== trace_test ==========
+trace_test
+[TRACE] pid=78 syscall=getpid number=11 return=78
+[TRACE] pid=78 syscall=close number=21 return=-1
+[TRACE] pid=78 syscall=close number=21 return=0
+[TRACE] pid=80 syscall=exec number=7 return=2
+[TRACE] pid=80 syscall=getpid number=11 return=80
+[TRACE] pid=80 syscall=exit number=2 return=noreturn
+trace_test: PASS (traced=78 inherited=80 control=79)
+$ 
+========== sandbox_test ==========
+sandbox_test
+sandbox_test: PASS (rules, file effects, inheritance and isolation)
+$ 
+========== cli_test ==========
+cli_test
+cli_test: PASS (6 cases)
+$ 
+========== pid_test ==========
+pid_test
+pid_test: PASS
+$ 
+========== procinfo_test ==========
+procinfo_test
+procinfo_test: bounds (normal=0 last=0 end=-1 partial=-1 cross=0 readonly=-1 guard=-1 unmapped=-1 high=-1)
+procinfo_test: runnable pid=97 parent_pid=95 mlfq_level=-1 killed=0 xstate=0 reaped
+procinfo_test: zombie pid=104 parent_pid=95 mlfq_level=-1 killed=0 xstate=37 reaped
+procinfo_test: zombie pid=105 parent_pid=95 mlfq_level=-1 killed=1 xstate=-1 reaped
+procinfo_test: PASS
+$ 
+========== cowtest ==========
+cowtest
+cowtest: simple isolation OK
+cowtest: stress isolation OK
+cowtest: all tests passed
+$ 
+========== memquery ==========
+memquery
+== vmprint(-1): page-table mapping diagram ==
+vmprint: pid=111 name=memquery sz=0x6000
+page table 0x8071d000
+  L2[0]: pa=0x80728000
+    L1[0]: pa=0x80737000
+      L0[0]: pa=0x8072f000 va=0x0 r-xu-
+      L0[1]: pa=0x80727000 va=0x1000 r-xu-
+      L0[2]: pa=0x8072a000 va=0x2000 rw-u-
+      L0[3]: pa=0x86f02000 va=0x3000 rw---
+      L0[4]: pa=0x80722000 va=0x4000 rw-u-
+      L0[5]: pa=0x86f29000 va=0x5000 rw-u-
+  L2[255]: pa=0x8074e000
+    L1[511]: pa=0x8074d000
+      L0[510]: pa=0x86f27000 va=0x3fffffe000 rw---
+      L0[511]: pa=0x80008000 va=0x3ffffff000 r-x--
+== pteget(0x5000) on a fresh eager page ==
+valid=1 pa=0x86F29000 flags=0xD7 r=1 w=1 x=0 u=1 cow=0
+== child pteget before write: cow=1 w=0 (expect 1/0) ==
+== child pteget after write: cow=0 w=1 (expect 0/1) ==
+pteget(0x50000000): valid=0 (unmapped, expect 0)
+memquery: all tests passed
+$ 
+========== ksharet ==========
+ksharet
+ksharet: ncpu=8 nproc=3 ticks=260 seq=0
+  proc[0]: pid=1 state=2 sz=0x4000 name=init
+  proc[1]: pid=2 state=2 sz=0x5000 name=sh
+  proc[2]: pid=113 state=4 sz=0x5000 name=ksharet
+ksharet: snapshot pte valid=1 w=0 u=1 (read-only, expected)
+ksharet: all tests passed
+$ 
+========== superpaget ==========
+superpaget
+superpaget: 2MB superpage read/write OK
+superpaget: all tests passed
+$ 
+========== backtrace ==========
+backtrace
+backtrace test start
+leaf: calling backtrace
+backtrace:
+  0x80003f12
+  0x80003bf2
+  0x80003776
+after pause: calling backtrace
+backtrace:
+  0x80003f12
+  0x80003bf2
+  0x80003776
+backtrace test done
+$ 
+========== timer ==========
+timer
+timer test start
+one-shot: expired, count=1
+one-shot after pause: count=1 (expect 1)
+periodic: count=3
+periodic after stop: 3 -> 3 (expect equal)
+child: periodic count=2
+timer test done
+$ 
+========== bigfile ==========
+bigfile
+bigfile test start
+bigfile size=307200 ok
+small file regression ok
+block reuse after unlink ok
+bigfile test OK
+$ 
+========== symlink ==========
+symlink
+symlink test start
+relative link ok
+absolute link ok
+O_NOFOLLOW on link ok
+O_NOFOLLOW on regular file ok
+relative-to-parent link ok
+intermediate link ok
+dangling link rejected ok
+loop link rejected ok
+normal path regression ok
+symlink test OK
+$ 
+========== echo INTEGRATION_DONE ==========
+echo INTEGRATION_DONE
+INTEGRATION_DONE
+$ 
+[driver] all commands returned to the shell prompt

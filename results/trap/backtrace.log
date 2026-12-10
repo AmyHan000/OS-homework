@@ -1,0 +1,24 @@
+qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 3 -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ backtrace
+backtrace test start
+leaf: calling backtrace
+backtrace:
+  0x80002bf2
+  0x800029c4
+  0x80002734
+after pause: calling backtrace
+backtrace:
+  0x80002bf2
+  0x800029c4
+  0x80002734
+backtrace test done
+$ echo boot-ok
+boot-ok
+$ QEMU: Terminated
+

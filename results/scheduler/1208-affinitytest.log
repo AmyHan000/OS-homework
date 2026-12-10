@@ -1,0 +1,17 @@
+# cmd: aff  (CPUS=3)  date: 2026-12-08
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ affinitytest
+==== cache-affinity test (CPUS=3) ====
+Background hogs fill the cpus; a sleeper wakes 40 times.
+With cache affinity it should keep waking on one cpu.
+
+  sleeper (pid 7) woke on: cpu0=40 cpu1=0 cpu2=0
+
+  => the dominant cpu should be far above the others
+==== affinitytest done ====
+$ QEMU: Terminated

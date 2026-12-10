@@ -1,0 +1,17 @@
+# cmd: stress  (CPUS=3)  date: 2026-12-08
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ schedstress
+==== scheduler concurrency stress (CPUS=3) ====
+40 children: mass fork + sleep + exit, all must be reaped.
+
+  10/40 children reaped
+  20/40 children reaped
+  30/40 children reaped
+  40/40 children reaped
+  PASS: all 40 children reaped (no deadlock, no lost process)
+$ QEMU: Terminated

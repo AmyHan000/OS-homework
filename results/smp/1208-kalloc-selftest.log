@@ -1,0 +1,7 @@
+# cmd: boot self-test (KALLOC_SELFTEST)  CPUS=3  date: 2026-12-08
+
+xv6 kernel is booting
+
+kalloc selftest: refs inc=2 get=2 dec=1
+kalloc selftest: superpage 0x0000000087000000 2MB-aligned rw OK
+hart 1 starting

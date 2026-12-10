@@ -25,7 +25,10 @@ struct superblock {
 
 #define NDIRECT   12
 #define NINDIRECT (BSIZE / sizeof(uint))
-#define MAXFILE   (NDIRECT + NINDIRECT)
+// a file starts with the legacy single-indirect layout; once it grows
+// past NINDIRECT indirect blocks it converts to two-level indirect
+// addressing (see bmap), so the maximum is NDIRECT + NINDIRECT^2 blocks.
+#define MAXFILE   (NDIRECT + NINDIRECT * NINDIRECT)
 #define NLINK_MAX 32767 // nlink is a short; refuse links past its maximum
 
 // On-disk inode structure

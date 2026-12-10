@@ -1,0 +1,34 @@
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ 
+========== bigfile ==========
+bigfile
+bigfile test start
+bigfile size=307200 ok
+small file regression ok
+block reuse after unlink ok
+bigfile test OK
+$ 
+========== symlink ==========
+symlink
+symlink test start
+relative link ok
+absolute link ok
+O_NOFOLLOW on link ok
+O_NOFOLLOW on regular file ok
+relative-to-parent link ok
+intermediate link ok
+dangling link rejected ok
+loop link rejected ok
+normal path regression ok
+symlink test OK
+$ 
+========== echo SIZE_OK ==========
+echo SIZE_OK
+SIZE_OK
+$ 
+[driver] all commands returned to the shell prompt

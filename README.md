@@ -97,7 +97,7 @@ main
 
 ### 6.1 现有编号
 
-当前 `kernel/syscall.h` 已使用 1–22；最大为 `SYS_sync = 22`。注意本版本 `SYS_pause = 13`（不是 `sleep`）。新增编号从 23 开始。
+基线系统调用占用 1–22，`SYS_pause = 13`，`SYS_sync = 22`。成员 A 阶段 1 登记 24 和 26，23 保持空闲。
 
 ### 6.2 冻结区间
 
@@ -106,22 +106,36 @@ main
 | 23–31 | A | 系统调用跟踪、内核数据结构查询、可配置沙箱 |
 | 32–39 | B | 页表映射/属性查询、共享内存查询、超级页配置 |
 | 40–47 | C | 调度/分配器相关查询或测试接口（预留） |
-| 48–55 | D | Backtrace、定时器、符号链接（候选） |
+| 48–55 | D | Backtrace、定时器、符号链接（48–50 已登记） |
 | 56–63 | 保留 | 后续扩展；使用前登记 |
 
-D 的候选入口：`SYS_backtrace`、`SYS_timer`、`SYS_symlink`。A/B/C 的具体名称由各模块在实现前登记；不得占用其他模块区间。
+D 已登记入口：`SYS_backtrace`（48）、`SYS_timer`（49）、`SYS_symlink`（50）。A/B/C 的具体名称由各模块在实现前登记；不得占用其他模块区间。
 
 ### 6.3 新增登记表
 
 | 编号 | 名称 | 模块 | 参数 | 返回 | 状态 |
 |---|---|---|---|---|---|
-| 48 | `SYS_backtrace`（候选） | D | 无或可选深度 | 0/-1 | 预留 |
-| 49 | `SYS_timer`（候选） | D | op、周期/目标 | 0/-1 | 预留 |
-| 50 | `SYS_symlink`（候选） | D | target、path | 0/-1 | 预留 |
+| 48 | `SYS_backtrace` | D | 无 | 0 | 已实现 |
+| 49 | `SYS_timer` | D | op、arg | 0/-1 或剩余 tick | 已实现 |
+| 50 | `SYS_symlink` | D | target、path | 0/-1 | 已实现 |
 | 51–55 | 预留 | D | — | — | 预留 |
-| 23–31 | 待登记 | A | 待定 | 待定 | 预留 |
-| 32–39 | 待登记 | B | 待定 | 待定 | 预留 |
-| 40–47 | 待登记 | C | 待定 | 待定 | 预留 |
+| 23 | — | A | — | — | 空闲 |
+| 24 | `SYS_trace` | A | `uint64 mask` | 0/-1 | 已实现 |
+| 25 | `SYS_procinfo` | A | pid、&info | 0/-1 | 已实现 |
+| 26 | `SYS_sandbox` | A | `int mode, uint64 mask` | 0/-1 | 已实现 |
+| 27–31 | — | A | — | — | 预留 |
+| 32 | `SYS_vmprint` | B | pid（-1=自身） | 0/-1 | 已实现 |
+| 33 | `SYS_pteget` | B | va、&ptinfo | 0/-1 | 已实现 |
+| 34 | `SYS_kshare` | B | type | 映射地址/-1 | 已实现 |
+| 35 | `SYS_kshareunmap` | B | 无 | 0/-1 | 已实现 |
+| 36 | `SYS_superpage` | B | va、npages、op | 0/-1 | 已实现 |
+| 37–39 | —— | B | — | — | 预留 |
+| 40 | `SYS_setmlfq` | C | level | 0/-1 | 已实现 |
+| 41 | `SYS_getcpuid` | C | 无 | cpuid | 已实现 |
+| 42 | `SYS_getlevel` | C | 无 | level | 已实现 |
+| 43 | `SYS_rwinc` | C | 无 | 0 | 已实现 |
+| 44 | `SYS_rwget` | C | 无 | counter | 已实现 |
+| 45–47 | 预留 | C | — | — | 预留 |
 
 ### 6.4 接入步骤
 
@@ -152,7 +166,7 @@ void *kalloc_super(void);   // 2MB 对齐、连续；失败返回 0；内容由�
 void  kfree_super(void *pa); // 释放 2MB 超级页
 
 int kref_inc(void *pa);     // 返回新的引用计数；非法页返回 -1
-int kref_dec(void *pa);     // 返回剩余计数；返回 0 时由调用方 kfree/kfree_super
+int kref_dec(void *pa);     // 返回剩余计数；归零时由 kref_dec 自身回收页面
 int kref_get(void *pa);     // 返回当前计数；非法页返回 -1
 ```
 
@@ -160,7 +174,8 @@ int kref_get(void *pa);     // 返回当前计数；非法页返回 -1
 
 - `kalloc()` 和 `kalloc_super()` 分配的页初始引用计数为 1。
 - `kref_*` 仅用于 `kalloc()` 分配的 4KB 页；超级页生命周期由 B 用 `kalloc_super`/`kfree_super` 管理。
-- `kfree(pa)` 只允许在引用计数为 0 时调用；计数大于 0 时应先 `kref_dec`，避免重复释放。实现可在计数异常时 `panic`。
+- `kfree(pa)` 与 `kref_dec(pa)` 都表示“释放一个引用”：计数减 1，归零时页面才回到空闲链表；计数异常（下溢）时 `panic`（`kref_dec` 返回 -1）。
+- 共享页应使用 `kref_inc()` 增加引用，用 `kref_dec()` 逐个释放；`kref_dec()` 归零时已自行回收，调用方不要再调用 `kfree()`。
 - 分配失败统一返回 0；调用方必须处理并向上返回错误。
 - 超级页映射要求物理地址和虚拟地址都 2MB 对齐；B 负责选择合适的用户虚拟地址和 PTE 标志。
 - B 如发现接口不足，先在 README 登记变更并与 C 确认，不得私建第二套分配器。
@@ -171,13 +186,18 @@ int kref_get(void *pa);     // 返回当前计数；非法页返回 -1
 
 | 模块 | 字段（建议） | 类型 | 用途 | 状态 |
 |---|---|---|---|---|
-| A | `trace_mask` | `uint64` | 系统调用跟踪掩码 | 预留 |
-| A | `sandbox_mask` | `uint64` | 沙箱允许/限制掩码 | 预留 |
-| C | `mlfq_level` | `int` | MLFQ 当前队列 | 预留 |
-| C | `mlfq_ticks` | `uint64` | 时间片/调度记账 | 预留 |
-| D | `timer_ticks` | `uint64` | 定时器剩余 tick | 预留 |
-| D | `timer_interval` | `uint64` | 定时器周期 | 预留 |
-| D | `timer_flags` | `uint` | 单次/周期/启用状态 | 预留 |
+| A | `trace_mask` | `uint64` | 系统调用跟踪掩码 | 已实现 |
+| A | `sandbox_deny_mask` | `uint64` | 沙箱拒绝掩码 | 已实现 |
+| C | `mlfq_level` | `int` | MLFQ 当前队列（0–2） | 已实现 |
+| C | `ticks_used` | `int` | 当前时间片已用 tick | 已实现 |
+| C | `in_queue` | `int` | 是否在就绪队列中 | 已实现 |
+| C | `pending_level` | `int` | 下次入队目标层级（-1 不变） | 已实现 |
+| C | `next` | `struct proc *` | 就绪队列内嵌链表指针 | 已实现 |
+| C | `last_cpu` | `int` | 上次运行的 CPU（缓存亲和） | 已实现 |
+| D | `timer_interval` | `uint` | 定时器周期/初值 | 已实现 |
+| D | `timer_left` | `uint` | 剩余 tick | 已实现 |
+| D | `timer_periodic` | `uint` | 单次(0)/周期(1) | 已实现 |
+| D | `timer_expirations` | `uint` | 到期次数 | 已实现 |
 
 规则：
 
@@ -247,10 +267,42 @@ struct kshare_hdr {
 - 最终交付包按 `Final_Submission/` 结构整理：`source/`、`tests/`、`results/`、`report/`、`records/`、`README.md`。
 - 任务二代码在最终包中单列，不推送到本仓库。
 
-## 11. 变更记录
+## 11. 合并注意事项（C 模块）
+
+> 以下内容由 C（韩蕙羽）在 `feature/C-smp` 实现，合并到 `main` 时请相关成员核对。
+
+1. **B：引用计数接口语义（§7.2）**
+   - `kfree(pa)` 与 `kref_dec(pa)` 都表示释放一个引用；计数归零时页面才回到空闲链表。
+   - `kref_dec()` 归零时已自行回收页面，**不要再调用 `kfree()`**，否则引用计数下溢（double-free panic）。
+   - 共享页用 `kref_inc()` 增加引用，用 `kref_dec()` 逐个释放；`kref_*` 只用于 `kalloc()` 分配的 4KB 页，超级页生命周期用 `kalloc_super/kfree_super` 管理。
+2. **D：Trap 钩子顺序（§8.2）**
+   - `trap.c` 中的顺序固定为 `timer_tick(p) → sched_tick(p) → yield()`。
+   - C 分支已在 `usertrap()`/`kerneltrap()` 接入 `sched_tick()` 并留了注释位置；D 的 `timer_tick()`（`kernel/timer.c`）合并时插在 `sched_tick()` 之前，并在 `kernel/defs.h` 增加原型。
+3. **A：系统调用编号（§6.3）**
+   - C 使用 40–44：`SYS_setmlfq/SYS_getcpuid/SYS_getlevel/SYS_rwinc/SYS_rwget`，已写入 `kernel/syscall.h`、`kernel/syscall.c`、`user/user.h`、`user/usys.pl`。
+   - A 汇总时核对编号不冲突、内核声明与分派入口、用户态桩函数齐全；45–47 仍为 C 预留。
+4. **C：Makefile 与测试**
+   - `Makefile` 的 `UPROGS` 已加入 `_rwlocktest/_mlfqtest/_cputest/_affinitytest/_schedstress`；测试源码位于 `tests/smp`、`tests/scheduler`，对应编译规则由 C 维护，合并时保留。
+
+## 12. 变更记录
 
 | 日期 | 版本 | 变更 | 负责人 |
 |---|---|---|---|
 | 2026-12-08 | v1 | 建立基线；冻结系统调用区间、物理页接口、`proc`/Trap 钩子、共享查询格式、文件归属与分支规则 | 基线维护者 |
+| 2026-12-08 | v2 | C 模块（韩蕙羽）：登记 `SYS_setmlfq/getcpuid/getlevel/rwinc/rwget`（40–44）；实现 per-CPU 分配器、`kref_*`/`kalloc_super` 超级页接口、读写锁、多核 MLFQ；新增 `tests/smp`、`tests/scheduler` 与测试日志 | 韩蕙羽 |
+| 2026-12-08 | v3 | 新增 §11“合并注意事项”：B 的引用计数语义、D 的 Trap 钩子顺序、A 的系统调用编号核对、C 的 Makefile/测试条目 | 韩蕙羽 |
+| 2026-12-09 | v4 | B 模块（胡文芳）：登记 `SYS_vmprint/pteget/kshare/kshareunmap/superpage`（32–36）；实现 COW（`PTE_COW`、`uvmcopy` 共享、`cowfault`、`copyout`/`usertrap` 处理）；页表映射图、页表项属性、共享只读内核快照（`kshare_hdr`）、2MB 超级页；新增 `user/cowtest.c`、`user/memquery.c`、`user/ksharet.c`、`user/superpaget.c` | 胡文芳 |
+| 2026-12-09 | v5 | B（胡文芳）修复两处：① **C 模块**：`wakeup`/`kkill` 唤醒入队从 `p->last_cpu` 改为 `cpuid()`（`last_cpu` 可能空闲在 `wfi`，被唤醒进程会等下一次定时器中断约 0.1s，导致 `reparent` 孤儿僵尸堆积、进程槽耗尽），**请 C 确认并同步到 `feature/C-smp`**；② `cowfault`/`vmpteget` 增加 `va >= MAXVA` 越界检查，修复 `MAXVAplus` 的 `panic: walk` | 胡文芳 |
+| 2026-12-09 | v6 | **集成完成（C）**：依次合并 A（24–26）、D（48–50）、B（32–36）到 `integration` 分支；统一 `syscall.c` 命名分派表（A 形式）与四组编号、`proc.h` 字段、`trap.c` 钩子顺序、Makefile `UPROGS`；`FSSIZE` 2000→8192 以容纳全部 UPROGS 与大文件测试；修复 `bigfile` 测试删除自身可执行文件、`sysproc.c` 合并缺右花括号；新增 `tests/integration/run_all.py` 与集成测试日志。B 的 v5 修复已保留（`wakeup` 用 `cpuid()`） | 韩蕙羽 |
+
+## 13. 集成结果（2026-12-09）
+
+- 集成分支：`integration`（由 `feature/C-smp` 出发，依次 merge A/B/D；确认后合入 `main`）。
+- 系统调用最终占用：24–26（A）、32–36（B）、40–44（C）、48–50（D），互不重叠；`syscalls[]` 统一为 A 的“处理函数 + 名称”表项形式。
+- `struct proc` 字段：A 跟踪/沙箱掩码、C MLFQ 状态、D 定时器字段全部保留。
+- `trap.c`：两条 trap 路径均为 `timer_tick → sched_tick → yield`。
+- 构建：WSL2 Ubuntu 24.04，RISC-V GCC 13.3.0，QEMU 8.2.2，`make clean && make kernel/kernel fs.img` 通过；CI 的 `make fmt` 检查通过（clang-format）。
+- 模块测试（`tests/integration/run_all.py`，CPUS=3）：`rwlocktest/cputest/affinitytest/schedstress/mlfqtest`、`trace_test/sandbox_test/cli_test/pid_test/procinfo_test`、`cowtest/memquery/ksharet/superpaget`、`backtrace/timer/bigfile/symlink` 全部通过；`usertests -q` 输出 `ALL TESTS PASSED`。
+- 日志：`results/integration/2026-12-09-integration.log`、`2026-12-09-usertests.log`；集成过程记录见 `records/集成测试记录.md`。
 
 接口变更流程：先更新本 README 的登记表/约定，再通知 A/B/C；涉及 syscall 由 A 核对，涉及 Makefile 由 C 合并，涉及文件系统由 D 处理。未登记的接口不作为合并依据。

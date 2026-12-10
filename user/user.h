@@ -1,6 +1,7 @@
 #define SBRK_ERROR ((char *)-1)
 
 struct stat;
+struct procinfo;
 
 // system calls
 int fork(void);
@@ -25,6 +26,36 @@ char *sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 int sync(void);
+// A's task-1 interfaces (syscall numbers 24-26).
+int trace(uint64);
+int procinfo(int pid, struct procinfo *info);
+int sandbox(int, uint64);
+
+// Task 1, item 4 (B): memory-management tools (syscall numbers 32-36).
+struct pteinfo;
+int vmprint(int pid);
+int pteget(uint64 va, struct pteinfo *info);
+uint64 kshare(int type);
+int kshareunmap(void);
+int superpage(uint64 va, int npages, int op);
+// C's task-1 interfaces (syscall numbers 40-44).
+int setmlfq(int level);
+int getcpuid(void);
+int getlevel(void);
+int rwinc(void);
+int rwget(void);
+
+// D's task-1 interfaces (syscall numbers 48-50).
+int backtrace(void);
+
+// timer op codes
+#define TIMER_ONESHOT     0
+#define TIMER_PERIODIC    1
+#define TIMER_STOP        2
+#define TIMER_EXPIRATIONS 3
+#define TIMER_REMAINING   4
+int timer(int, int);
+int symlink(const char *, const char *);
 
 // ulib.c
 int stat(const char *, struct stat *);

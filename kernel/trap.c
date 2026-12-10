@@ -37,6 +37,11 @@ trapinithart(void)
 uint64
 usertrap(void)
 {
+  // Periodically boost this CPU's lower-priority queues (MLFQ anti-starvation).
+  // NOTE for integration: D's timer_tick(p) hook, when merged, belongs in the
+  // timer branch below, immediately before sched_tick(p) (README.md §8.2).
+  sched_boost();
+
   int which_dev = 0;
 
   if ((r_sstatus() & SSTATUS_SPP) != 0)
@@ -68,10 +73,20 @@ usertrap(void)
     syscall();
   } else if ((which_dev = devintr()) != 0) {
     // ok
-  } else if ((r_scause() == 15 || r_scause() == 13) &&
-             vmfault(p->pagetable, p->sz, r_stval(),
-                     (r_scause() == 13) ? 1 : 0) != 0) {
-    // page fault on lazily-allocated page
+  } else if (r_scause() == 15 || r_scause() == 13) {
+    // page fault. Try lazy allocation first (unmapped page below p->sz),
+    // then copy-on-write (store to a shared read-only page).
+    uint64 va = r_stval();
+    int handled =
+      vmfault(p->pagetable, p->sz, va, (r_scause() == 13) ? 1 : 0) != 0;
+    if (!handled && r_scause() == 15)
+      handled = cowfault(p->pagetable, va) == 0;
+    if (!handled) {
+      printk("usertrap(): unexpected scause 0x%lx pid=%d\n", r_scause(),
+             p->pid);
+      printk("            sepc=0x%lx stval=0x%lx\n", r_sepc(), r_stval());
+      setkilled(p);
+    }
   } else {
     printk("usertrap(): unexpected scause 0x%lx pid=%d\n", r_scause(), p->pid);
     printk("            sepc=0x%lx stval=0x%lx\n", r_sepc(), r_stval());
@@ -81,9 +96,13 @@ usertrap(void)
   if (killed(p))
     kexit(-1);
 
-  // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2)
+  // timer interrupt: run D's per-process timer, then charge the MLFQ tick,
+  // then give up the CPU (README.md §8.2 order: timer -> sched -> yield).
+  if (which_dev == 2) {
+    timer_tick(p);
+    sched_tick(p);
     yield();
+  }
 
   prepare_return();
 
@@ -153,9 +172,13 @@ kerneltrap()
     panic("kerneltrap");
   }
 
-  // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2 && myproc() != 0)
-    yield();
+  // timer interrupt in kernel context: timer -> sched -> yield.
+  if (which_dev == 2) {
+    timer_tick(myproc());
+    sched_tick(myproc());
+    if (myproc() != 0)
+      yield();
+  }
 
   // the yield() may have caused some traps to occur,
   // so restore trap registers for use by kernelvec.S's sepc instruction.
@@ -177,6 +200,45 @@ clockintr()
   // the interrupt request. 1000000 is about a tenth
   // of a second.
   w_stimecmp(r_time() + 1000000);
+}
+
+static inline uint64
+r_fp(void)
+{
+  uint64 x;
+  asm volatile("mv %0, s0" : "=r"(x));
+  return x;
+}
+
+//
+// print the kernel return addresses on the current call stack,
+// innermost first.  the compiler (with -fno-omit-frame-pointer)
+// links frames through s0: the saved ra is at fp-8 and the saved
+// fp at fp-16.
+//
+void
+backtrace(void)
+{
+  struct proc *p = myproc();
+  uint64 fp = r_fp();
+  uint64 lo = p ? p->kstack : 0;
+  uint64 hi = p ? p->kstack + PGSIZE : 0;
+  int depth = 0;
+
+  printk("backtrace:\n");
+  while (fp != 0 && depth < 32) {
+    if (p && (fp < lo + 16 || fp >= hi))
+      break;
+    if (fp % 16 != 0)
+      break;
+    uint64 ra = *(uint64 *)(fp - 8);
+    uint64 next = *(uint64 *)(fp - 16);
+    printk("  0x%lx\n", ra);
+    if (next <= fp)
+      break;
+    fp = next;
+    depth++;
+  }
 }
 
 // check if it's an external interrupt or software interrupt,

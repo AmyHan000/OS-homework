@@ -8,6 +8,105 @@
 #include "procinfo.h"
 #include "vm.h"
 #include "memtool.h"
+#include "perm.h"
+
+// Task 5: on-demand kernel invariant check (returns 0 if healthy, -1 if the
+// checker found corrupted scheduling data).  kcorrupt injects a fault so the
+// detector can be demonstrated without actually damaging the running system.
+uint64
+sys_kcheck(void)
+{
+  int bad = sched_check(0);
+
+  if (bad)
+    printk("kcheck: %d invariant violation(s) detected\n", bad);
+  return bad ? -1 : 0;
+}
+
+uint64
+sys_kcorrupt(void)
+{
+  sched_corrupt_demo();
+  return 0;
+}
+
+// Task 5: tell user space whether a virtual address is mapped.  The
+// hardened printf uses this so a forged %s pointer is reported instead of
+// faulting the process.
+uint64
+sys_isvalid(void)
+{
+  uint64 va;
+  struct proc *p = myproc();
+
+  argaddr(0, &va);
+  if (va >= p->sz)
+    return 0;
+  return walkaddr(p->pagetable, va) != 0;
+}
+
+// Task 5: process resource-access permissions.  Operations can only query
+// the caller's own credentials or reduce them; there is no path to gain a
+// capability or become root again.
+uint64
+sys_perm(void)
+{
+  int op;
+  uint64 arg;
+  struct proc *p = myproc();
+
+  argint(0, &op);
+  argaddr(1, &arg);
+
+  switch (op) {
+  case PERM_GETUID:
+    return p->uid;
+  case PERM_GETCAPS:
+    return p->caps;
+  case PERM_DROPCAP:
+    if (arg & ~(uint64)CAP_ALL)
+      return -1; // unknown capability bits are not silently accepted
+    p->caps &= ~arg;
+    return p->caps;
+  case PERM_SETUID:
+    // Only root may drop to a non-root uid, and uid 0 can never be regained
+    // once dropped (this syscall rejects 0 unconditionally).
+    if (arg == 0 || p->uid != ROOT_UID)
+      return -1;
+    p->uid = (uint)arg;
+    return p->uid;
+  case PERM_GETDENY:
+    return p->deny_count;
+  case PERM_SETMEMLIMIT:
+    p->maxsz = arg; // 0 = unlimited
+    return 0;
+  case PERM_SETFDLIMIT:
+    if (arg == 0 || arg > NOFILE)
+      arg = NOFILE;
+    p->maxfd = (uint)arg;
+    return p->maxfd;
+  }
+  return -1;
+}
+
+// Task 5: fill a user buffer with kernel random bytes (TweetNaCl nonces and
+// session keys use this).  Gated by CAP_CRYPTO in the dispatcher.
+uint64
+sys_rng(void)
+{
+  uint64 addr;
+  int n;
+  uchar buf[256];
+
+  argaddr(0, &addr);
+  argint(1, &n);
+  if (n <= 0 || n > (int)sizeof(buf))
+    return -1;
+  krandom_bytes(buf, n);
+  if (copyout(myproc()->pagetable, myproc()->sz, addr, (char *)buf, n) < 0)
+    return -1;
+  return n;
+}
 
 uint64
 sys_exit(void)

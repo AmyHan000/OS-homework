@@ -35,6 +35,9 @@ filealloc(void)
   for (f = ftable.file; f < ftable.file + NFILE; f++) {
     if (f->ref == 0) {
       f->ref = 1;
+      // Task 5: encrypted state is per-open; never inherit a stale slot.
+      f->enc = 0;
+      rust_zeroize((uchar *)f->encpass, sizeof(f->encpass));
       release(&ftable.lock);
       return f;
     }
@@ -71,7 +74,11 @@ fileclose(struct file *f)
   ff = *f;
   f->ref = 0;
   f->type = FD_NONE;
+  f->enc = 0;
+  rust_zeroize((uchar *)f->encpass, sizeof(f->encpass)); // Task 5: wipe secret
   release(&ftable.lock);
+  // ff is a stack copy made above; wipe its password copy too before use.
+  rust_zeroize((uchar *)ff.encpass, sizeof(ff.encpass));
 
   if (ff.type == FD_PIPE) {
     pipeclose(ff.pipe, ff.writable);

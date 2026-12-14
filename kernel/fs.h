@@ -31,14 +31,25 @@ struct superblock {
 #define MAXFILE   (NDIRECT + NINDIRECT * NINDIRECT)
 #define NLINK_MAX 32767 // nlink is a short; refuse links past its maximum
 
-// On-disk inode structure
+// Task 5 DAC: permission bits (owner/group/other, 3 bits each).
+#define IACC_X 1 // execute / search
+#define IACC_W 2 // write
+#define IACC_R 4 // read
+
+// On-disk inode structure.
+// Task 5 DAC adds mode/uid.  The reserved tail pads the record to 128 bytes
+// so BSIZE % sizeof(dinode) == 0 (IPB) and so the task-1 bigfile layout flag
+// in major/minor is not disturbed.
 struct dinode {
   short type;              // File type
   short major;             // Major device number (T_DEVICE only)
-  short minor;             // Minor device number (T_DEVICE only)
+  short minor;             // Minor device number (T_DEVICE only) / bigfile flag
   short nlink;             // Number of links to inode in file system
+  ushort mode;             // Task 5: permission bits (IACC_*)
+  ushort uid;              // Task 5: owner uid
   uint size;               // Size of file (bytes)
   uint addrs[NDIRECT + 1]; // Data block addresses
+  uint reserved[15];       // pad struct dinode to 128 bytes
 };
 
 // Inodes per block.

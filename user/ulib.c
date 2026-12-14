@@ -5,14 +5,57 @@
 #include "kernel/vm.h"
 #include "user/user.h"
 
+// Task 5: stack-smashing protection for user programs.
+uint64 __stack_chk_guard = 0x9e3779b97f4a7c15UL;
+
+void
+__stack_chk_fail(void)
+{
+  // write() rather than printf(): ulib also links into programs (forktest)
+  // that do not pull in printf.o.
+  static const char msg[] =
+    "stack smashing detected (canary corrupted), process aborted\n";
+  write(1, msg, sizeof(msg) - 1);
+  exit(-1);
+}
+
 //
 // wrapper so that it's OK if main() does not call exit().
+// Task 5: randomize the user stack canary per exec before main() runs.  start
+// itself is compiled without a canary, so changing the guard here is safe.
 //
-void
+// U-mode cycle/time counters; scounteren/mcounteren are enabled by the kernel.
+static inline uint64
+urdcycle(void)
+{
+  uint64 x;
+  asm volatile("csrr %0, 0xc00" : "=r"(x));
+  return x;
+}
+
+static inline uint64
+urdtime(void)
+{
+  uint64 x;
+  asm volatile("csrr %0, 0xc01" : "=r"(x));
+  return x;
+}
+
+__attribute__((no_stack_protector)) void
 start(int argc, char **argv)
 {
   int r;
+  uint64 seed = urdcycle() ^ (urdtime() << 17) ^ ((uint64)&r << 7) ^
+                ((uint64)argc << 3) ^ (uint64)argv;
   extern int main(int argc, char **argv);
+
+  // Task 5: seed the canary without a syscall, so "trace all" does not see
+  // an ordering-disturbing rng call before main().
+  seed ^= seed >> 33;
+  seed *= 0xff51afd7ed558ccdUL;
+  seed ^= seed >> 33;
+  __stack_chk_guard = seed | 1;
+
   r = main(argc, argv);
   exit(r);
 }

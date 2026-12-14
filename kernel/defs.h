@@ -49,6 +49,7 @@ void            iput(struct inode*);
 void            iunlock(struct inode*);
 void            iunlockput(struct inode*);
 void            iupdate(struct inode*);
+int             inodeperm(struct inode*, int);
 int             namecmp(const char*, const char*);
 struct inode*   namei(char*);
 struct inode*   namei_nofollow(char*);
@@ -125,6 +126,8 @@ void            enqueue(struct proc*, int, int);
 void            boost_all(void);
 void            sched_tick(struct proc*);
 void            sched_boost(void);
+int             sched_check(int);
+void            sched_corrupt_demo(void);
 
 // swtch.S
 void            swtch(struct context*, struct context*);
@@ -149,6 +152,7 @@ void*           memmove(void*, const void*, uint);
 void*           memset(void*, int, uint);
 char*           safestrcpy(char*, const char*, int);
 int             strlen(const char*);
+int             strcmp(const char*, const char*);
 int             strncmp(const char*, const char*, uint);
 char*           strncpy(char*, const char*, int);
 
@@ -210,6 +214,27 @@ void            plic_complete(int);
 void            virtio_disk_init(void);
 void            virtio_disk_rw(struct buf *, int);
 void            virtio_disk_intr(void);
+
+// bootcheck.c (Task 5: trusted boot)
+void            boot_check(void);
+void            rust_panic_hook(void);
+
+// random.c (Task 5)
+void            rng_init(void);
+void            krandom_bytes(void *, int);
+
+// crypto.c (Task 5)
+void            kdf_key(const char *, const uchar *, uchar *);
+int             aead_seal(const uchar *, const uchar *, uchar *, const uchar *,
+                          int);
+int             aead_open(const uchar *, const uchar *, uchar *, const uchar *,
+                          int);
+
+// rust security component (rust/security, linked as kernel/rustsec.a)
+int             rust_ct_eq(const uchar *, const uchar *, uint64);
+void            rust_zeroize(uchar *, uint64);
+uint64          rust_safe_copy(uchar *, uint64, const uchar *, uint64);
+int             rust_syscall_allowed(uint64, uint64, uint64, uint64);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x) / sizeof((x)[0]))

@@ -28,6 +28,10 @@ main(int argc, char **argv)
         printf("%s: create %s failed\n", argv[0], argv[i]);
         exit(1);
       }
+      // Crash-test handshake: the create transaction has committed to the
+      // log by the time open() returns, so the test can kill QEMU knowing
+      // this file will be recoverable.
+      printf("logstress: %s ready\n", argv[i]);
       memset(buf, '0' + i, SZ);
       for (i = 0; i < N; i++) {
         if ((n = write(fd, buf, SZ)) != SZ) {

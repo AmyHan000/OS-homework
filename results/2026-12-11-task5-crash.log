@@ -1,0 +1,52 @@
+Namespace(testrex='crash', q=False)
+Test recovery of log
+make: 'kernel/kernel' is up to date.
+mkfs/mkfs fs.img README user/_cat user/_echo user/_forktest user/_grep user/_init user/_kill user/_ln user/_ls user/_mkdir user/_rm user/_sh user/_stressfs user/_usertests user/_grind user/_wc user/_zombie user/_logstress user/_forphan user/_dorphan user/_backtrace user/_timer user/_bigfile user/_symlink user/_sync user/_rwlocktest user/_mlfqtest user/_cputest user/_affinitytest user/_schedstress user/_trace user/_procinfo user/_sandbox user/_trace_test user/_sandbox_test user/_cli_test user/_pid_test user/_procinfo_test user/_procinfo_wait user/_cowtest user/_memquery user/_ksharet user/_superpaget user/_poc_ovf user/_poc_vuln user/_poc_fmt user/_poc_tamper user/_poc_sysdeny user/_poc_leak user/_poc_perm user/_setpriv user/_secchan user/_kcheck user/_kcorrupt user/_encat
+nmeta 61 (boot, super, log blocks 31, inode blocks 26, bitmap blocks 2) blocks 8131 total 8192
+balloc: first 2786 blocks have been allocated
+balloc: write bitmap block at sector 59
+your 131072x1 screen size is bogus. expect trouble
+kill 576
+log attempt  1
+make: 'kernel/kernel' is up to date.
+mkfs/mkfs fs.img README user/_cat user/_echo user/_forktest user/_grep user/_init user/_kill user/_ln user/_ls user/_mkdir user/_rm user/_sh user/_stressfs user/_usertests user/_grind user/_wc user/_zombie user/_logstress user/_forphan user/_dorphan user/_backtrace user/_timer user/_bigfile user/_symlink user/_sync user/_rwlocktest user/_mlfqtest user/_cputest user/_affinitytest user/_schedstress user/_trace user/_procinfo user/_sandbox user/_trace_test user/_sandbox_test user/_cli_test user/_pid_test user/_procinfo_test user/_procinfo_wait user/_cowtest user/_memquery user/_ksharet user/_superpaget user/_poc_ovf user/_poc_vuln user/_poc_fmt user/_poc_tamper user/_poc_sysdeny user/_poc_leak user/_poc_perm user/_setpriv user/_secchan user/_kcheck user/_kcorrupt user/_encat
+nmeta 61 (boot, super, log blocks 31, inode blocks 26, bitmap blocks 2) blocks 8131 total 8192
+balloc: first 2786 blocks have been allocated
+balloc: write bitmap block at sector 59
+your 131072x1 screen size is bogus. expect trouble
+kill 683
+recovering tail 0 dst 40
+recovering tail 1 dst 61
+recovering tail 2 dst 33
+recovering tail 3 dst 59
+recovering tail 4 dst 2787
+recovering tail 5 dst 2788
+recovering tail 6 dst 2789
+recovering tail 7 dst 2790
+recovering tail 8 dst 2791
+recovering tail 9 dst 2792
+recovering tail 10 dst 2793
+recovering tail 11 dst 2794
+OK
+Test recovery of an orphaned file
+make: 'kernel/kernel' is up to date.
+mkfs/mkfs fs.img README user/_cat user/_echo user/_forktest user/_grep user/_init user/_kill user/_ln user/_ls user/_mkdir user/_rm user/_sh user/_stressfs user/_usertests user/_grind user/_wc user/_zombie user/_logstress user/_forphan user/_dorphan user/_backtrace user/_timer user/_bigfile user/_symlink user/_sync user/_rwlocktest user/_mlfqtest user/_cputest user/_affinitytest user/_schedstress user/_trace user/_procinfo user/_sandbox user/_trace_test user/_sandbox_test user/_cli_test user/_pid_test user/_procinfo_test user/_procinfo_wait user/_cowtest user/_memquery user/_ksharet user/_superpaget user/_poc_ovf user/_poc_vuln user/_poc_fmt user/_poc_tamper user/_poc_sysdeny user/_poc_leak user/_poc_perm user/_setpriv user/_secchan user/_kcheck user/_kcorrupt user/_encat
+nmeta 61 (boot, super, log blocks 31, inode blocks 26, bitmap blocks 2) blocks 8131 total 8192
+balloc: first 2786 blocks have been allocated
+balloc: write bitmap block at sector 59
+wait for kill and reclaim 59
+your 131072x1 screen size is bogus. expect trouble
+kill 798
+ireclaim: orphaned inode 59
+OK
+Test recovery of an orphaned file
+make: 'kernel/kernel' is up to date.
+mkfs/mkfs fs.img README user/_cat user/_echo user/_forktest user/_grep user/_init user/_kill user/_ln user/_ls user/_mkdir user/_rm user/_sh user/_stressfs user/_usertests user/_grind user/_wc user/_zombie user/_logstress user/_forphan user/_dorphan user/_backtrace user/_timer user/_bigfile user/_symlink user/_sync user/_rwlocktest user/_mlfqtest user/_cputest user/_affinitytest user/_schedstress user/_trace user/_procinfo user/_sandbox user/_trace_test user/_sandbox_test user/_cli_test user/_pid_test user/_procinfo_test user/_procinfo_wait user/_cowtest user/_memquery user/_ksharet user/_superpaget user/_poc_ovf user/_poc_vuln user/_poc_fmt user/_poc_tamper user/_poc_sysdeny user/_poc_leak user/_poc_perm user/_setpriv user/_secchan user/_kcheck user/_kcorrupt user/_encat
+nmeta 61 (boot, super, log blocks 31, inode blocks 26, bitmap blocks 2) blocks 8131 total 8192
+balloc: first 2786 blocks have been allocated
+balloc: write bitmap block at sector 59
+wait for kill and reclaim
+your 131072x1 screen size is bogus. expect trouble
+kill 907
+ireclaim: orphaned inode 59
+OK

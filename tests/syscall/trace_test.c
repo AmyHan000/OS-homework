@@ -55,7 +55,7 @@ main(int argc, char *argv[])
   close(gate[0]);
 
   enabled = trace(mask);
-  invalid = trace(1UL << 63);
+  invalid = trace(1UL << 0); // bit 0 is never a valid syscall number
   identified = getpid();
   badclose = close(-1);
   sent = write(gate[1], "G", 1);

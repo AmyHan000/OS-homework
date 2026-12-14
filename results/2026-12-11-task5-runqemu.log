@@ -1,0 +1,144 @@
+
+xv6 kernel is booting
+
+boot: kernel integrity OK (71864 bytes, sha512=a408f163b1ee3723c025d34ed4fe58a6...)
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ 
+[host] trace_test
+trace_test
+[TRACE] pid=3 syscall=getpid number=11 return=3
+[TRACE] pid=3 syscall=close number=21 return=-1
+[TRACE] pid=3 syscall=close number=21 return=0
+[TRACE] pid=5 syscall=exec number=7 return=2
+[TRACE] pid=5 syscall=getpid number=11 return=5
+[TRACE] pid=5 syscall=exit number=2 return=noreturn
+trace_test: PASS (traced=3 inherited=5 control=4)
+$ 
+[host] trace 0x80 echo traced-cli
+trace 0x80 echo traced-cli
+[TRACE] pid=6 syscall=exec number=7 return=2
+traced-cli
+$ 
+[host] trace all echo trace-all-cli
+trace all echo trace-all-cli
+[TRACE] pid=7 syscall=exec number=7 return=2
+trace-all-cli[TRACE] pid=7 syscall=write number=16 return=13
+
+[TRACE] pid=7 syscall=write number=16 return=1
+[TRACE] pid=7 syscall=exit number=2 return=noreturn
+$ 
+[host] trace 0 echo trace-off-cli
+trace 0 echo trace-off-cli
+trace-off-cli
+$ 
+[host] trace 0x1 echo trace-invalid-cli
+trace 0x1 echo trace-invalid-cli
+trace: mask selects an unknown syscall
+$ 
+[host] echo shell-alive
+echo shell-alive
+shell-alive
+$ 
+[host] PASS: trace, CPUS=3
+
+xv6 kernel is booting
+
+boot: kernel integrity OK (71864 bytes, sha512=a408f163b1ee3723c025d34ed4fe58a6...)
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ 
+[host] sandbox_test
+sandbox_test
+sandbox_test: PASS (rules, file effects, inheritance and isolation)
+$ 
+[host] sandbox allow 0x10080 echo sandbox-cli
+sandbox allow 0x10080 echo sandbox-cli
+sandbox-cli
+$ 
+[host] echo sandbox-kept > /sbx_cli
+echo sandbox-kept > /sbx_cli
+$ 
+[host] trace 0x40000 sandbox deny 0x40000 rm /sbx_cli
+trace 0x40000 sandbox deny 0x40000 rm /sbx_cli
+[TRACE] pid=10 syscall=unlink number=18 return=-1 denied=sandbox
+rm: /sbx_cli failed to delete
+$ 
+[host] cat /sbx_cli
+cat /sbx_cli
+sandbox-kept
+$ 
+[host] rm /sbx_cli
+rm /sbx_cli
+$ 
+[host] cat /sbx_cli
+cat /sbx_cli
+cat: cannot open /sbx_cli
+$ 
+[host] sandbox deny 0x1 echo sandbox-invalid-cli
+sandbox deny 0x1 echo sandbox-invalid-cli
+sandbox: invalid rule or configuration denied
+$ 
+[host] echo shell-alive
+echo shell-alive
+shell-alive
+$ 
+[host] PASS: sandbox, CPUS=3
+
+xv6 kernel is booting
+
+boot: kernel integrity OK (71864 bytes, sha512=a408f163b1ee3723c025d34ed4fe58a6...)
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ 
+[host] cli_test
+cli_test
+cli_test: PASS (6 cases)
+$ 
+[host] echo shell-alive
+echo shell-alive
+shell-alive
+$ 
+[host] PASS: cli, CPUS=3
+
+xv6 kernel is booting
+
+boot: kernel integrity OK (71864 bytes, sha512=a408f163b1ee3723c025d34ed4fe58a6...)
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ 
+[host] pid_test
+pid_test
+pid_test: PASS
+$ 
+[host] echo shell-alive
+echo shell-alive
+shell-alive
+$ 
+[host] PASS: pid, CPUS=3
+
+xv6 kernel is booting
+
+boot: kernel integrity OK (71864 bytes, sha512=a408f163b1ee3723c025d34ed4fe58a6...)
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ 
+[host] procinfo_wait
+procinfo_wait
+procinfo_test: bounds (normal=0 last=0 end=-1 partial=-1 cross=0 readonly=-1 guard=-1 unmapped=-1 high=-1)
+procinfo_test: runnable pid=6 parent_pid=4 mlfq_level=-1 killed=0 xstate=0 reaped
+procinfo_test: zombie pid=13 parent_pid=4 mlfq_level=-1 killed=0 xstate=37 reaped
+procinfo_test: zombie pid=14 parent_pid=4 mlfq_level=-1 killed=1 xstate=-1 reaped
+procinfo_test: PASS
+procinfo_wait: pid=4 status=0
+$ 
+[host] echo shell-alive
+echo shell-alive
+shell-alive
+$ 
+[host] PASS: procinfo, CPUS=3

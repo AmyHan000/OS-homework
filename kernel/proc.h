@@ -113,6 +113,14 @@ struct proc {
   uint64 trace_mask;           // Syscalls traced by this process
   uint64 sandbox_deny_mask;    // Syscalls this process may not execute
 
+  // Task 5: resource-access permissions.  Inherited on fork, preserved by
+  // exec, and only ever reduced by perm(PERM_DROPCAP/SETUID).
+  uint uid;
+  uint caps;
+  uint64 deny_count; // sandbox denials observed by the dispatcher
+  uint64 maxsz;      // memory limit in bytes (0 = unlimited)
+  uint maxfd;        // open-file limit (<= NOFILE)
+
   // MLFQ scheduling state (Task 1, item 8).
   int mlfq_level;    // Current queue level (0=highest, 2=lowest).
   int ticks_used;    // Ticks consumed in the current time slice.

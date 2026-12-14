@@ -23,6 +23,10 @@ main(void)
   dup(0); // stdout
   dup(0); // stderr
 
+  // Task 5 DAC: a world-writable scratch directory for unprivileged
+  // processes (the root "/" itself is 0755 and owned by root).
+  mkdir("/tmp");
+
   for (;;) {
     printf("init: starting sh\n");
     pid = fork();

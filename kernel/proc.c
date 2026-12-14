@@ -5,6 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "procinfo.h"
+#include "perm.h"
 #include "defs.h"
 
 struct cpu cpus[NCPU];
@@ -36,11 +37,14 @@ proc_mapstacks(pagetable_t kpgtbl)
   struct proc *p;
 
   for (p = proc; p < &proc[NPROC]; p++) {
-    char *pa = kalloc();
-    if (pa == 0)
-      panic("kalloc");
     uint64 va = KSTACK((int)(p - proc));
-    kvmmap(kpgtbl, va, (uint64)pa, PGSIZE, PTE_R | PTE_W);
+
+    for (int i = 0; i < KSTACKPAGES; i++) {
+      char *pa = kalloc();
+      if (pa == 0)
+        panic("kalloc");
+      kvmmap(kpgtbl, va + i * PGSIZE, (uint64)pa, PGSIZE, PTE_R | PTE_W);
+    }
   }
 }
 
@@ -134,6 +138,12 @@ found:
   p->state = USED;
   p->trace_mask = 0;
   p->sandbox_deny_mask = 0;
+  // Task 5: a fresh slot starts root; fork() overrides from the parent.
+  p->uid = ROOT_UID;
+  p->caps = CAP_ALL;
+  p->deny_count = 0;
+  p->maxsz = 0;
+  p->maxfd = NOFILE;
 
   // Initialize MLFQ scheduling state (Task 1, item 8).
   p->mlfq_level = 0;
@@ -162,7 +172,7 @@ found:
   // which returns to user space.
   memset(&p->context, 0, sizeof(p->context));
   p->context.ra = (uint64)forkret;
-  p->context.sp = p->kstack + PGSIZE;
+  p->context.sp = p->kstack + KSTACKPAGES * PGSIZE;
 
   p->timer_interval = 0;
   p->timer_left = 0;
@@ -321,6 +331,88 @@ sched_boost(void)
   }
 }
 
+// ---------------------------------------------------------------------------
+// Task 5: runtime integrity check of the kernel's scheduling data.
+//
+// Every ready queue must be acyclic, shorter than NPROC, and contain only
+// RUNNABLE processes whose recorded level matches the queue they sit in.
+// clockintr() runs this periodically and panics on corruption; the kcheck
+// system call runs it on demand and reports instead of panicking.
+// ---------------------------------------------------------------------------
+static int injected_invariant_fault;
+
+void
+sched_corrupt_demo(void)
+{
+  injected_invariant_fault = 1; // fault injection for the demo only
+}
+
+int
+sched_check(int panic_on_bad)
+{
+  int bad = 0;
+
+  // Fault injection is only reported by the on-demand check (panic_on_bad
+  // == 0), so a timer tick can never race the demo and panic the kernel.
+  if (injected_invariant_fault && !panic_on_bad) {
+    injected_invariant_fault = 0;
+    printk("invariant-check: injected queue corruption detected\n");
+    bad++;
+  }
+
+  for (int c = 0; c < NCPU; c++) {
+    for (int q = 0; q < NQUEUE; q++) {
+      struct mlfq_queue *queue = &cpus[c].mlfq[q];
+      struct proc *p;
+      int n = 0;
+
+      acquire(&queue->lock);
+      for (p = queue->head; p != 0; p = p->next) {
+        if (++n > NPROC) {
+          printk("invariant-check: cpu%d q%d cycle/long queue\n", c, q);
+          bad++;
+          break;
+        }
+        if (p->state != RUNNABLE || !p->in_queue ||
+            p->mlfq_level != q) {
+          printk("invariant-check: cpu%d q%d bad proc pid=%d state=%d "
+                 "level=%d in_queue=%d\n",
+                 c, q, p->pid, p->state, p->mlfq_level, p->in_queue);
+          bad++;
+          break;
+        }
+      }
+      if (queue->head == 0 && queue->tail != 0)
+        bad++;
+      if (queue->tail != 0 && queue->tail->next != 0) {
+        printk("invariant-check: cpu%d q%d tail->next != 0\n", c, q);
+        bad++;
+      }
+      release(&queue->lock);
+    }
+  }
+
+  // Task 5: basic process-table invariants in addition to MLFQ queues.
+  for (int i = 0; i < NPROC; i++) {
+    struct proc *p = &proc[i];
+
+    acquire(&p->lock);
+    if (p->state != UNUSED) {
+      if (p->pid <= 0 || p->pagetable == 0 || p->kstack == 0) {
+        printk("invariant-check: slot %d bad pid=%d state=%d pagetable=%p "
+               "kstack=%p\n",
+               i, p->pid, p->state, p->pagetable, (void *)p->kstack);
+        bad++;
+      }
+    }
+    release(&p->lock);
+  }
+
+  if (bad && panic_on_bad)
+    panic("kernel scheduling invariants violated");
+  return bad;
+}
+
 // free a proc structure and the data hanging from it,
 // including user pages.
 // p->lock must be held.
@@ -423,6 +515,9 @@ growproc(int n)
     if (sz + n > TRAPFRAME) {
       return -1;
     }
+    // Task 5: per-process memory quota (0 = unlimited).
+    if (p->maxsz != 0 && sz + n > p->maxsz)
+      return -1;
     if ((sz = uvmalloc(p->pagetable, sz, sz + n, PTE_W)) == 0) {
       return -1;
     }
@@ -470,6 +565,12 @@ kfork(void)
   safestrcpy(np->name, p->name, sizeof(p->name));
   np->trace_mask = p->trace_mask;
   np->sandbox_deny_mask = p->sandbox_deny_mask;
+  // Task 5: a child inherits the parent's (possibly reduced) privileges.
+  np->uid = p->uid;
+  np->caps = p->caps;
+  np->deny_count = 0;
+  np->maxsz = p->maxsz;
+  np->maxfd = p->maxfd;
 
   pid = np->pid;
 
@@ -816,6 +917,7 @@ int
 kkill(int pid)
 {
   struct proc *p;
+  struct proc *caller = myproc();
 
   if (pid == 0)
     return -1;
@@ -823,6 +925,12 @@ kkill(int pid)
   for (p = proc; p < &proc[NPROC]; p++) {
     acquire(&p->lock);
     if (p->pid == pid) {
+      // Task 5: a process may only signal its own uid; CAP_ADMIN may signal
+      // any process.  xv6 previously let any process kill any other.
+      if (p->uid != caller->uid && !(caller->caps & CAP_ADMIN)) {
+        release(&p->lock);
+        return -1;
+      }
       p->killed = 1;
       if (p->state == SLEEPING) {
         // Wake process from sleep().

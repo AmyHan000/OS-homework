@@ -10,6 +10,7 @@ SECTIONS
   . = 0x80000000;
 
   .text : {
+    _text_start = .;          /* Task 5: measured range for trusted boot */
     kernel/entry.o(_entry)
     *(.text .text.*)
     . = ALIGN(0x1000);
@@ -26,6 +27,7 @@ SECTIONS
     . = ALIGN(16);
     *(.rodata .rodata.*)
   }
+  _measure_end = .;         /* Task 5: measured range ends after .rodata */
 
   .data : {
     . = ALIGN(16);

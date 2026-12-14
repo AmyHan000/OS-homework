@@ -1,5 +1,6 @@
 #include "kernel/types.h"
 #include "kernel/stat.h"
+#include "kernel/riscv.h"
 #include "user/user.h"
 
 #include <stdarg.h>
@@ -10,6 +11,29 @@ static void
 putc(int fd, char c)
 {
   write(fd, &c, 1);
+}
+
+// Task 5: safe %s.  The first byte must be mapped, and before every new page
+// we again ask the kernel whether that page is mapped, so a string that runs
+// off the end of a mapped region stops instead of faulting the process.  This
+// also costs one isvalid() per page rather than one per string.
+static void
+putstr(int fd, const char *s)
+{
+  if ((uint64)s == 0 || !isvalid((uint64)s)) {
+    s = "(bad-ptr)";
+    for (; *s; s++)
+      putc(fd, *s);
+    return;
+  }
+  for (;;) {
+    if (((uint64)s % PGSIZE) == 0 && !isvalid((uint64)s))
+      break;
+    if (*s == 0)
+      break;
+    putc(fd, *s);
+    s++;
+  }
 }
 
 static void
@@ -101,8 +125,11 @@ vprintf(int fd, const char *fmt, va_list ap)
       } else if (c0 == 's') {
         if ((s = va_arg(ap, char *)) == 0)
           s = "(null)";
-        for (; *s; s++)
-          putc(fd, *s);
+        putstr(fd, s);
+      } else if (c0 == 'n') {
+        // %n is a write primitive; xv6 never supported it, and now it is
+        // rejected loudly instead of being printed as an unknown sequence.
+        putstr(fd, "(bad-format:%n)");
       } else if (c0 == '%') {
         putc(fd, '%');
       } else {

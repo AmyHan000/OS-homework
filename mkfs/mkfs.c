@@ -42,7 +42,7 @@ void wsect(uint, void *);
 void winode(uint, struct dinode *);
 void rinode(uint inum, struct dinode *ip);
 void rsect(uint sec, void *buf);
-uint ialloc(ushort type);
+uint ialloc(ushort type, ushort mode, ushort uid);
 void iappend(uint inum, void *p, int n);
 void die(const char *);
 
@@ -118,7 +118,7 @@ main(int argc, char *argv[])
   memmove(buf, &sb, sizeof(sb));
   wsect(1, buf);
 
-  rootino = ialloc(T_DIR);
+  rootino = ialloc(T_DIR, 0755, 0);
   assert(rootino == ROOTINO);
 
   bzero(&de, sizeof(de));
@@ -153,7 +153,9 @@ main(int argc, char *argv[])
 
     assert(strlen(shortname) <= DIRSIZ);
 
-    inum = ialloc(T_FILE);
+    // Task 5 DAC: user programs are executable by everyone (0755); data
+    // files such as README are world-readable but not executable (0644).
+    inum = ialloc(T_FILE, strncmp(argv[i], "user/", 5) == 0 ? 0755 : 0644, 0);
 
     bzero(&de, sizeof(de));
     de.inum = xshort(inum);
@@ -224,7 +226,7 @@ rsect(uint sec, void *buf)
 }
 
 uint
-ialloc(ushort type)
+ialloc(ushort type, ushort mode, ushort uid)
 {
   uint inum = freeinode++;
   struct dinode din;
@@ -232,6 +234,8 @@ ialloc(ushort type)
   bzero(&din, sizeof(din));
   din.type = xshort(type);
   din.nlink = xshort(1);
+  din.mode = xshort(mode);
+  din.uid = xshort(uid);
   din.size = xint(0);
   winode(inum, &din);
   return inum;

@@ -5,9 +5,73 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "fs.h"
+#include "sleeplock.h"
+#include "file.h"
 #include "elf.h"
+#include "trusted.h"
+#include "crypto.h"
+#include "tweetnacl.h"
 
 static int loadseg(pde_t *, uint64, struct inode *, uint, uint);
+
+// Task 5: static executable-load integrity check.
+// Hash the whole on-disk image (caller holds ip->lock) and compare it with
+// the build-time table in trusted.h.  Any tampering with a signed binary,
+// and any unsigned binary, is refused before a page table is allocated.
+// Because ip->lock is held across hash and load, no concurrent writer can
+// change the file in between (no TOCTOU).
+static int
+image_trusted(struct inode *ip, char *path)
+{
+  char *base = path;
+  uchar buf[512];
+  uchar h[64];
+  sha512_ctx ctx;
+  uint off = 0;
+
+  for (char *s = path; *s; s++)
+    if (*s == '/')
+      base = s + 1;
+
+  // Streaming SHA-512: the file can be much larger than one page, and this
+  // collision-resistant digest replaces the old FNV-1a check.
+  sha512_init(&ctx);
+  while (off < ip->size) {
+    uint m = ip->size - off;
+    if (m > sizeof(buf))
+      m = sizeof(buf);
+    if (readi(ip, 0, (uint64)buf, off, m) != m)
+      return -1;
+    sha512_update(&ctx, buf, m);
+    off += m;
+  }
+  sha512_final(&ctx, h);
+
+  for (int i = 0; i < ntrusted; i++) {
+    if (strncmp(base, trusted_imgs[i].name, 64) == 0) {
+      // crypto_sign_open copies the whole signed message (signature ||
+      // digest) into m, so m must hold 128 bytes, not just the digest.
+      uchar m[128];
+      unsigned long long mlen;
+
+      // Task 5: constant-time comparison from the Rust component, so the
+      // rejection path does not leak how many digest bytes matched.
+      if (!rust_ct_eq(h, trusted_imgs[i].hash, 64))
+        return -1; // file content differs from the signed digest
+
+      // Ed25519 signature over the table's digest, made with the per-build
+      // private key at build time.  Modifying a binary or its table entry
+      // without that key cannot produce a valid signature.
+      if (crypto_sign_open(m, &mlen, trusted_imgs[i].signed_hash, 128,
+                           trusted_pk) != 0 ||
+          mlen != 64 || !rust_ct_eq(m, trusted_imgs[i].hash, 64))
+        return -1;
+      return 0;
+    }
+  }
+  return -1;
+}
 
 // map ELF permissions to PTE permission bits.
 int
@@ -53,6 +117,19 @@ kexec(char *path, char **argv)
   if (elf.magic != ELF_MAGIC)
     goto bad;
 
+  // Task 5 DAC: executing requires read+execute permission (root bypasses).
+  if (inodeperm(ip, IACC_R | IACC_X) < 0) {
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+
+  // Task 5: refuse unsigned or tampered executables.
+  if (image_trusted(ip, path) < 0) {
+    printk("exec: integrity check failed for %s\n", path);
+    goto bad;
+  }
+
   if ((pagetable = proc_pagetable(p)) == 0)
     goto bad;
 
@@ -67,6 +144,9 @@ kexec(char *path, char **argv)
     if (ph.vaddr + ph.memsz < ph.vaddr)
       goto bad;
     if (ph.vaddr % PGSIZE != 0)
+      goto bad;
+    // Task 5 W^X: refuse a segment that is both writable and executable.
+    if ((ph.flags & 0x3) == 0x3)
       goto bad;
     uint64 sz1;
     if ((sz1 = uvmalloc(pagetable, sz, ph.vaddr + ph.memsz,
@@ -87,6 +167,17 @@ kexec(char *path, char **argv)
   // Make the first inaccessible as a stack guard.
   // Use the rest as the user stack.
   sz = PGROUNDUP(sz);
+
+  // Task 5: randomize the gap between the program image and the stack so the
+  // stack address is not predictable (user-space ASLR).
+  uchar rnd[8];
+  uint64 gap = 0;
+  krandom_bytes(rnd, sizeof(rnd));
+  for (int i = 0; i < (int)sizeof(rnd); i++)
+    gap = (gap << 8) | rnd[i];
+  gap = (gap % 32) * PGSIZE;
+  sz += gap;
+
   uint64 sz1;
   if ((sz1 = uvmalloc(pagetable, sz, sz + (USERSTACK + 1) * PGSIZE, PTE_W)) ==
       0)
@@ -123,11 +214,14 @@ kexec(char *path, char **argv)
   // value, which goes in a0.
   p->trapframe->a1 = sp;
 
-  // Save program name for debugging.
+  // Save program name for debugging.  The bounds-checked copy comes from the
+  // Rust security component (memory-safe replacement for a hand-written
+  // string routine).
   for (last = s = path; *s; s++)
     if (*s == '/')
       last = s + 1;
-  safestrcpy(p->name, last, sizeof(p->name));
+  rust_safe_copy((uchar *)p->name, sizeof(p->name), (const uchar *)last,
+                 strlen(last));
 
   // Commit to the user image.
   oldpagetable = p->pagetable;

@@ -1,0 +1,82 @@
+Namespace(testrex='usertests', q=False)
+make: 'kernel/kernel' is up to date.
+mkfs/mkfs fs.img README user/_cat user/_echo user/_forktest user/_grep user/_init user/_kill user/_ln user/_ls user/_mkdir user/_rm user/_sh user/_stressfs user/_usertests user/_grind user/_wc user/_zombie user/_logstress user/_forphan user/_dorphan user/_backtrace user/_timer user/_bigfile user/_symlink user/_sync user/_rwlocktest user/_mlfqtest user/_cputest user/_affinitytest user/_schedstress user/_trace user/_procinfo user/_sandbox user/_trace_test user/_sandbox_test user/_cli_test user/_pid_test user/_procinfo_test user/_procinfo_wait user/_cowtest user/_memquery user/_ksharet user/_superpaget user/_poc_ovf user/_poc_vuln user/_poc_fmt user/_poc_tamper user/_poc_sysdeny user/_poc_leak user/_poc_perm user/_setpriv user/_secchan user/_kcheck user/_kcorrupt user/_encat
+nmeta 61 (boot, super, log blocks 31, inode blocks 26, bitmap blocks 2) blocks 8131 total 8192
+balloc: first 2786 blocks have been allocated
+balloc: write bitmap block at sector 59
+test copyin: OK
+test copyout: OK
+test copyinstr1: OK
+test copyinstr2: OK
+test copyinstr3: OK
+test rwsbrk: OK
+test truncate1: OK
+test truncate2: OK
+test truncate3: OK
+test openiput: OK
+test exitiput: OK
+test iput: OK
+test opentest: OK
+test writetest: OK
+test writebig: OK
+test createtest: OK
+test dirtest: OK
+test exectest: OK
+test pipezero: OK
+test pipe1: OK
+test killstatus: OK
+test killzero: OK
+test preempt: kill... wait... OK
+test exitwait: OK
+test reparent: OK
+test twochildren: OK
+test forkfork: OK
+test forkforkfork: OK
+test reparent2: OK
+test mem: OK
+test sharedfd: OK
+test fourfiles: OK
+test createdelete: OK
+test unlinkread: OK
+test linktest: OK
+test concreate: OK
+test linkunlink: OK
+test subdir: OK
+test bigwrite: OK
+test bigfile: OK
+test fourteen: OK
+test rmdot: OK
+test dirfile: OK
+test iref: OK
+test forktest: OK
+test sbrkbasic: OK
+test sbrkmuch: OK
+test kernmem: usertrap(): unexpected scause 0xd pid=6479
+test MAXVAplus: usertrap(): unexpected scause 0xf pid=6520
+test sbrkfail: OK
+test sbrkarg: OK
+test validatetest: OK
+test bsstest: OK
+test bigargtest: OK
+test argptest: OK
+test stacktest: usertrap(): unexpected scause 0xd pid=6565
+test nowrite: usertrap(): unexpected scause 0xf pid=6567
+test pgbug: OK
+test sbrkbugs: usertrap(): unexpected scause 0xc pid=6575
+test sbrklast: OK
+test sbrk8000: OK
+test badarg: OK
+test lazy_alloc: OK
+test lazy_unmap: usertrap(): unexpected scause 0xf pid=6583
+test lazy_copy: OK
+test lazy_copyinstr: OK
+test lazy_sbrk: OK
+test partial_write: OK
+test unlinkcwd: OK
+test bigdir: OK
+test manywrites: OK
+test badwrite: OK
+test execout: OK
+test diskfull: balloc: out of blocks
+test outofinodes: ialloc: no inodes
+ALL TESTS PASSED

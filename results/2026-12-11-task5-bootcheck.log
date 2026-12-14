@@ -1,0 +1,14 @@
+== tamper .text ==
+
+xv6 kernel is booting
+
+boot: kernel integrity FAILED (measured sha512=62508debe547aaf67a2e3b5092b11ddd31ec2f6d184ccb3dd584490ae7105d3cb2e3656cac7fa9316f259cdacbf3e48bfabb1f4ac83556cc079a15f2fafd4748)
+panic: kernel image has been modified
+qemu-system-riscv64: terminating on signal 15 from pid 418 (timeout)
+== tamper .rodata ==
+
+xv6 kernel is booting
+
+boot: kernel integrity FAILED (measured sha512=9caba7faa52cbdbeb907d3fd39f010c4e4d4aa49334a27d02bc947ec9bf13e514d96d6f7149db1982301f2587a4f8fd9abe40e8f8caf0f698aacb99d667d0355)
+panic: kernel image has been modified
+qemu-system-riscv64: terminating on signal 15 from pid 434 (timeout)

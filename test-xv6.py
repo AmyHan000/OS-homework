@@ -27,12 +27,38 @@ class QEMU(object):
         q = ["make", "qemu"]
         self.proc = subprocess.Popen(q, stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE,
-                                      stderr=subprocess.STDOUT)
+                                      stderr=subprocess.STDOUT,
+                                      start_new_session=True)
         os.set_blocking(self.proc.stdout.fileno(), False)
         self.output = ""
         self.outbytes = bytearray()
         self.reported = 0
-        time.sleep(1)
+        try:
+            self.wait_prompt(90)
+        except Exception:
+            # Never leak a make/qemu process on a failed boot: it would keep
+            # a CPU busy and make later crash tests flaky.
+            self.stop()
+            raise
+
+    def wait_prompt(self, timeout):
+        """Wait for the shell prompt before typing a command."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self.read()
+            if re.search(r"\$ $", self.output, re.MULTILINE):
+                return
+            if self.proc.poll() is not None:
+                raise RuntimeError("test-xv6: make/qemu exited before the prompt")
+            time.sleep(0.1)
+        raise RuntimeError("test-xv6: boot timeout waiting for shell prompt")
+
+    def kill_group(self):
+        """Kill make and its QEMU child (own process group)."""
+        try:
+            os.killpg(os.getpgid(self.proc.pid), signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
 
     def reset_fs(self):
         try:
@@ -66,12 +92,17 @@ class QEMU(object):
         kids = [int(line) for line in ps.stdout.splitlines()]
         if len(kids) == 0:
             print("no qemu")
-            sys.exit(1)
+            self.stop()
+            raise RuntimeError("test-xv6: crash requested but no QEMU child")
         print("kill", kids[0])
         os.kill(kids[0], signal.SIGKILL)
 
     def stop(self):
-        self.proc.terminate()
+        self.kill_group()
+        try:
+            self.proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
 
     def read(self):
         while True:
@@ -128,10 +159,27 @@ class QEMU(object):
             if self.match(*regexps, exit=False):
                 return
 
+def wait_text(q, needle, timeout):
+    """Read guest output until needle appears; return True/False."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        q.read()
+        if needle in q.output:
+            return True
+        time.sleep(0.1)
+    return False
+
 def crash_log():
     q = QEMU(True)
     q.cmd("logstress f0 f1 f2 f3 f4 f5\n")
-    time.sleep(2)
+    # Wait until f5's create transaction is committed, then crash while the
+    # writers are still busy (deterministic recovery test).
+    if not wait_text(q, "logstress: f5 ready", 30):
+        q.stop()
+        raise RuntimeError("logstress did not reach f5")
+    # Let the writers get into a log transaction; killing exactly at f5's
+    # create commit often yields a clean log (no recovery needed).
+    time.sleep(0.5)
     q.crash()
     q.stop()
 
@@ -139,12 +187,15 @@ def recover_log():
     q = QEMU()
     time.sleep(2)
     q.read()
-    ok = q.match('^recovering', exit=False)
-    if ok:
-        q.cmd("ls\n")
-        q.monitor('f5', timeout=30)
+    recovering = q.match('^recovering', exit=False)
+    q.cmd("ls\n")
+    f5 = wait_text(q, "f5", 30)
     q.stop()
-    return ok
+    if recovering and f5:
+        return "recovered"
+    if f5:
+        return "clean" # file survived, but the log was clean: retry for a dirty crash
+    return "bad"
 
 def forphan():
     q = QEMU(True)
@@ -167,12 +218,19 @@ def recover_orphan():
 
 def test_log():
     print("Test recovery of log")
-    for i in range(20):
-        crash_log()
-        ok = recover_log()
-        if ok:
+    for i in range(30):
+        try:
+            crash_log()
+            result = recover_log()
+        except RuntimeError as e:
+            print("log attempt ", i+1, e)
+            continue
+        if result == "recovered":
             print("OK")
             return
+        if result == "clean":
+            print("clean crash, retry", i+1)
+            continue
         print("log attempt ", i+1)
     print("FAIL")
     sys.exit(1)

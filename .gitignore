@@ -10,3 +10,17 @@ _*
 /user/usys.S
 .gdbinit
 TAGS
+
+# task 5 generated build outputs
+/kernel/trusted.h
+/kernel/kernel_hash.c
+/kernel/kernel_hash.o
+/kernel/hash_dummy.c
+/kernel/hash_dummy.o
+/kernel/hash_const.o
+/kernel/kernel.bin
+/kernel/kernel.tmp
+/kernel/kernel_measure.bin
+/kernel/kernel_measure_final.bin
+/kernel/rustsec.a
+/tools/hashgen

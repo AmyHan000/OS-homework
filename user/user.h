@@ -1,5 +1,7 @@
 #define SBRK_ERROR ((char *)-1)
 
+#include "kernel/perm.h" // CAP_* and PERM_* (Task 5)
+
 struct stat;
 struct procinfo;
 
@@ -56,6 +58,16 @@ int backtrace(void);
 #define TIMER_REMAINING   4
 int timer(int, int);
 int symlink(const char *, const char *);
+
+// Task 5 security interfaces.
+int kcheck(void);
+int kcorrupt(void);
+int encopen(const char *, int, const char *);
+int encwrite(int, const void *, int);
+int encread(int, void *, int);
+int isvalid(uint64);
+uint64 perm(int, uint64);
+int rng(void *, int);
 
 // ulib.c
 int stat(const char *, struct stat *);

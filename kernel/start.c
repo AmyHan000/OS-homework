@@ -47,6 +47,16 @@ start()
   int id = r_mhartid();
   w_tp(id);
 
+  // Task 5: seed the kernel stack canary from boot-time counters instead of
+  // a compile-time constant.  start() never returns through its own epilogue
+  // (it mret's into main), so changing the guard here is safe.
+  extern uint64 __stack_chk_guard;
+  uint64 seed = r_time() ^ ((uint64)&id << 17) ^ ((uint64)id << 3) ^ x;
+  seed ^= seed >> 33;
+  seed *= 0xff51afd7ed558ccdUL;
+  seed ^= seed >> 33;
+  __stack_chk_guard = seed | 1;
+
   // switch to supervisor mode and jump to main().
   asm volatile("mret");
 }
@@ -58,8 +68,9 @@ timerinit()
   // enable the sstc extension (i.e. stimecmp).
   w_menvcfg(r_menvcfg() | MENVCFG_STCE);
 
-  // allow supervisor to use stimecmp and time.
-  w_mcounteren(r_mcounteren() | 2);
+  // allow supervisor to use stimecmp and the cycle/time/instret counters
+  // (Task 5 seeds the kernel RNG from rdcycle/rdtime at boot).
+  w_mcounteren(r_mcounteren() | 7);
 
   // ask for the very first timer interrupt.
   w_stimecmp(r_time() + 1000000);

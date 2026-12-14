@@ -7,6 +7,11 @@ struct file {
   struct inode *ip;  // FD_INODE and FD_DEVICE
   uint off;          // FD_INODE
   short major;       // FD_DEVICE
+  // Task 5: set by encopen(); the password is kept only while this open file
+  // description exists and is wiped by fileclose().  encwrite/encread derive
+  // a per-file AEAD key from it and the salt stored in the file.
+  int enc;
+  char encpass[64];
 };
 
 #define major(dev)  ((dev) >> 16 & 0xFFFF)
@@ -25,6 +30,8 @@ struct inode {
   short major;
   short minor;
   short nlink;
+  ushort mode; // Task 5 DAC: permission bits
+  ushort uid;  // Task 5 DAC: owner
   uint size;
   uint addrs[NDIRECT + 1];
 };

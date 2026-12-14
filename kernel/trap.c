@@ -133,7 +133,7 @@ prepare_return(void)
   // set up trapframe values that uservec will need when
   // the process next traps into the kernel.
   p->trapframe->kernel_satp = r_satp();         // kernel page table
-  p->trapframe->kernel_sp = p->kstack + PGSIZE; // process's kernel stack
+  p->trapframe->kernel_sp = p->kstack + KSTACKPAGES * PGSIZE;
   p->trapframe->kernel_trap = (uint64)usertrap;
   p->trapframe->kernel_hartid = r_tp(); // hartid for cpuid()
 
@@ -189,12 +189,19 @@ kerneltrap()
 void
 clockintr()
 {
+  uint t = 0;
   if (cpuid() == 0) {
     acquire(&tickslock);
     ticks++;
+    t = ticks;
     wakeup(&ticks);
     release(&tickslock);
   }
+
+  // Task 5: periodically validate the scheduler's kernel data; a corrupted
+  // ready queue would otherwise be dereferenced by the next enqueue/dequeue.
+  if (cpuid() == 0 && t != 0 && t % 100 == 0)
+    sched_check(1);
 
   // ask for the next timer interrupt. this also clears
   // the interrupt request. 1000000 is about a tenth
@@ -222,7 +229,7 @@ backtrace(void)
   struct proc *p = myproc();
   uint64 fp = r_fp();
   uint64 lo = p ? p->kstack : 0;
-  uint64 hi = p ? p->kstack + PGSIZE : 0;
+  uint64 hi = p ? p->kstack + KSTACKPAGES * PGSIZE : 0;
   int depth = 0;
 
   printk("backtrace:\n");

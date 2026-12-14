@@ -7,6 +7,7 @@
 #include "syscall.h"
 #include "syscall_dispatch.h"
 #include "sandbox.h"
+#include "perm.h"
 #include "defs.h"
 
 // Fetch the uint64 at addr from the current process.
@@ -124,29 +125,59 @@ extern uint64 sys_backtrace(void);
 extern uint64 sys_timer(void);
 extern uint64 sys_symlink(void);
 
+// Task 5 security interfaces (numbers 56-63).
+extern uint64 sys_kcheck(void);
+extern uint64 sys_kcorrupt(void);
+extern uint64 sys_encopen(void);
+extern uint64 sys_encwrite(void);
+extern uint64 sys_encread(void);
+extern uint64 sys_isvalid(void);
+extern uint64 sys_perm(void);
+extern uint64 sys_rng(void);
+
 static uint64 sys_trace(void);
 static uint64 sys_sandbox(void);
 
 // Keep the handler and its trace name in the same table entry.
 #define SYSCALL(name) [SYS_##name] = {sys_##name, #name}
 static const struct syscall_entry syscalls[] = {
-  SYSCALL(fork),    SYSCALL(exit),        SYSCALL(wait),
-  SYSCALL(pipe),    SYSCALL(read),        SYSCALL(kill),
-  SYSCALL(exec),    SYSCALL(fstat),       SYSCALL(chdir),
-  SYSCALL(dup),     SYSCALL(getpid),      SYSCALL(sbrk),
-  SYSCALL(pause),   SYSCALL(uptime),      SYSCALL(open),
-  SYSCALL(write),   SYSCALL(mknod),       SYSCALL(unlink),
-  SYSCALL(link),    SYSCALL(mkdir),       SYSCALL(close),
-  SYSCALL(sync),    SYSCALL(trace),       SYSCALL(procinfo),
-  SYSCALL(sandbox), SYSCALL(vmprint),     SYSCALL(pteget),
-  SYSCALL(kshare),  SYSCALL(kshareunmap), SYSCALL(superpage),
-  SYSCALL(setmlfq), SYSCALL(getcpuid),    SYSCALL(getlevel),
-  SYSCALL(rwinc),   SYSCALL(rwget),       SYSCALL(backtrace),
-  SYSCALL(timer),   SYSCALL(symlink),
+  SYSCALL(fork),    SYSCALL(exit),   SYSCALL(wait),   SYSCALL(pipe),
+  SYSCALL(read),    SYSCALL(kill),   SYSCALL(exec),   SYSCALL(fstat),
+  SYSCALL(chdir),   SYSCALL(dup),    SYSCALL(getpid), SYSCALL(sbrk),
+  SYSCALL(pause),   SYSCALL(uptime), SYSCALL(open),   SYSCALL(write),
+  SYSCALL(mknod),   SYSCALL(unlink), SYSCALL(link),   SYSCALL(mkdir),
+  SYSCALL(close),   SYSCALL(sync),   SYSCALL(trace),  SYSCALL(procinfo),
+  SYSCALL(sandbox),
+  SYSCALL(vmprint), SYSCALL(pteget), SYSCALL(kshare), SYSCALL(kshareunmap),
+  SYSCALL(superpage),
+  SYSCALL(setmlfq), SYSCALL(getcpuid), SYSCALL(getlevel), SYSCALL(rwinc),
+  SYSCALL(rwget),
+  SYSCALL(backtrace), SYSCALL(timer), SYSCALL(symlink),
+  SYSCALL(kcheck), SYSCALL(kcorrupt), SYSCALL(encopen), SYSCALL(encwrite),
+  SYSCALL(encread), SYSCALL(isvalid), SYSCALL(perm), SYSCALL(rng),
 };
 #undef SYSCALL
 
 _Static_assert(NELEM(syscalls) <= 64, "syscall number exceeds mask width");
+
+// Task 5: capabilities required to enter each handler.  The decision itself
+// is made by the Rust security component (rust_syscall_allowed), which also
+// folds in the per-process sandbox deny mask.  Entries not listed are open to
+// all processes; perm() deliberately has no capability requirement because it
+// can only ever reduce the caller's own privileges.
+static const uint64 syscall_required_caps[64] = {
+  [SYS_mknod] = CAP_ADMIN,    // create device nodes
+  [SYS_procinfo] = CAP_ADMIN, // kernel process-table snapshot
+  [SYS_vmprint] = CAP_ADMIN,  // page-table mapping diagram
+  [SYS_kshare] = CAP_ADMIN,   // read-only kernel-data snapshot
+  [SYS_setmlfq] = CAP_ADMIN,  // scheduler priority is a privileged knob
+  [SYS_backtrace] = CAP_ADMIN, // prints kernel code addresses
+  [SYS_trace] = CAP_ADMIN,    // tracing can spam the console
+  [SYS_kcheck] = CAP_ADMIN,   // kernel invariant check
+  [SYS_kcorrupt] = CAP_ADMIN, // fault injection demo
+};
+_Static_assert(NELEM(syscall_required_caps) == 64,
+               "capability table must cover every syscall number");
 
 static uint64
 known_syscall_mask(void)
@@ -206,11 +237,19 @@ syscall(void)
     uint64 bit = 1UL << num;
     int tracing = (p->trace_mask & bit) != 0;
 
-    if (p->sandbox_deny_mask & bit) {
+    // Task 5: one policy decision (capabilities + sandbox) implemented by
+    // the Rust component.  A denied call never reaches its handler.
+    uint64 required = syscall_required_caps[num];
+    if (!rust_syscall_allowed(p->caps, required, p->sandbox_deny_mask,
+                              (uint64)num)) {
+      int by_sandbox = (p->sandbox_deny_mask & bit) != 0;
+      if (by_sandbox)
+        p->deny_count++;
       p->trapframe->a0 = -1;
       if (tracing)
-        printk("[TRACE] pid=%d syscall=%s number=%d return=-1 denied=1\n",
-               p->pid, syscalls[num].name, num);
+        printk("[TRACE] pid=%d syscall=%s number=%d return=-1 denied=%s\n",
+               p->pid, syscalls[num].name, num,
+               by_sandbox ? "sandbox" : "capability");
       return;
     }
 

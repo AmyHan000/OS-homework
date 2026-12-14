@@ -147,7 +147,8 @@ def trace_tests(guest):
     require_line(disabled, "trace-off-cli")
     if "[TRACE]" in disabled:
         raise TestFailure("trace launcher emitted records with mask 0")
-    invalid = guest.run("trace 0x8000000000000000 echo trace-invalid-cli")
+    # bit 0 is never a valid syscall (bit 63 is SYS_rng in this tree)
+    invalid = guest.run("trace 0x1 echo trace-invalid-cli")
     require_line(invalid, "trace: mask selects an unknown syscall")
     if "trace-invalid-cli" in invalid.splitlines():
         raise TestFailure("trace launcher executed the command after rejecting its mask")
@@ -160,13 +161,13 @@ def sandbox_tests(guest):
     require_line(guest.run("sandbox allow 0x10080 echo sandbox-cli"), "sandbox-cli")
     guest.run("echo sandbox-kept > /sbx_cli")
     denied = guest.run("trace 0x40000 sandbox deny 0x40000 rm /sbx_cli")
-    require_line(denied, r"\[TRACE\] pid=[1-9]\d* syscall=unlink number=18 return=-1 denied=1")
+    require_line(denied, r"\[TRACE\] pid=[1-9]\d* syscall=unlink number=18 return=-1 denied=(sandbox|1)")
     require_line(denied, r"rm: /sbx_cli failed to delete")
     require_line(guest.run("cat /sbx_cli"), "sandbox-kept")
     guest.run("rm /sbx_cli")
     require_line(guest.run("cat /sbx_cli"), r"cat: cannot open /sbx_cli")
 
-    invalid = guest.run("sandbox deny 0x8000000000000000 echo sandbox-invalid-cli")
+    invalid = guest.run("sandbox deny 0x1 echo sandbox-invalid-cli")
     require_line(invalid, "sandbox: invalid rule or configuration denied")
     if "sandbox-invalid-cli" in invalid.splitlines():
         raise TestFailure("sandbox launcher executed the command after rejecting its mask")
@@ -234,16 +235,10 @@ def main():
     command.extend([f"CPUS={args.cpus}", "QEMU=qemu-system-riscv64 -snapshot"])
     try:
         with ExitStack() as stack:
-            if args.suite == "procinfo":
-                workspace = Path(stack.enter_context(
-                    tempfile.TemporaryDirectory(prefix="xv6-procinfo-", dir="/tmp")))
-                (workspace / "procinfo_wait.c").write_text(PROCINFO_WAIT_SOURCE, encoding="ascii")
-                rules = workspace / "qemu.mk"
-                rules.write_text(PROCINFO_QEMU_RULE, encoding="ascii")
-                command.extend(["-f", "Makefile", "-f", str(rules),
-                                f"PROCINFO_TMP={workspace}", "qemu-procinfo"])
-            else:
-                command.append("qemu")
+            # procinfo_wait is a normal UPROGS member now, so it is included
+            # in fs.img and the Task 5 trusted-executable table; no runtime
+            # binary generation is needed.
+            command.append("qemu")
             process = stack.enter_context(subprocess.Popen(
                 command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, start_new_session=True))

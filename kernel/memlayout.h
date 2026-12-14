@@ -49,7 +49,10 @@
 
 // map kernel stacks beneath the trampoline,
 // each surrounded by invalid guard pages.
-#define KSTACK(p) (TRAMPOLINE - ((p) + 1) * 2 * PGSIZE)
+// Task 5: TweetNaCl Ed25519 verification has a deep call chain, so each
+// process gets 2 kernel-stack pages (plus one guard page of spacing).
+#define KSTACKPAGES 2
+#define KSTACK(p) (TRAMPOLINE - ((p) + 1) * (KSTACKPAGES + 1) * PGSIZE)
 
 // User memory layout.
 // Address zero first:

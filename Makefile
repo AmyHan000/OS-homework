@@ -20,8 +20,13 @@ OBJS = \
   $K/trap.o \
   $K/syscall.o \
   $K/sysproc.o \
+  $K/bootcheck.o \
+  $K/random.o \
+  $K/tweetnacl.o \
   $K/bio.o \
   $K/fs.o \
+  $K/crypto.o \
+  $K/stackguard.o \
   $K/log.o \
   $K/sleeplock.o \
   $K/file.o \
@@ -62,6 +67,23 @@ LD = $(TOOLPREFIX)ld
 OBJCOPY = $(TOOLPREFIX)objcopy
 OBJDUMP = $(TOOLPREFIX)objdump
 
+# Task 5: Rust security component.  A no_std crate for bare-metal riscv64,
+# built as a static library and linked into the kernel.
+RUSTC = rustc
+RUST_TARGET = riscv64gc-unknown-none-elf
+RUSTFLAGS = --target $(RUST_TARGET) --edition 2021 --crate-type staticlib \
+	-C panic=abort -C opt-level=2 -C debuginfo=0 \
+	-C code-model=medium -C relocation-model=static
+
+# RUST=0 links C fallbacks (kernel/rust_fallback.c) for machines without a
+# Rust toolchain; the default build uses the Rust component.
+RUST ?= 1
+ifeq ($(RUST),1)
+SECURITY_OBJ = $K/rustsec.a
+else
+SECURITY_OBJ = $K/rust_fallback.o
+endif
+
 # Deterministic builds.
 DETFLAGS = -ffile-prefix-map='$(CURDIR)'=.
 
@@ -81,7 +103,12 @@ CFLAGS += -fno-builtin-free
 CFLAGS += -fno-builtin-memcpy -Wno-main
 CFLAGS += -fno-builtin-printf -fno-builtin-fprintf -fno-builtin-vprintf
 CFLAGS += -I.
-CFLAGS += $(shell $(CC) -fno-stack-protector -E -x c /dev/null >/dev/null 2>&1 && echo -fno-stack-protector)
+# Task 5: stack-smashing protection (canary) for kernel and user code.
+# __stack_chk_guard/__stack_chk_fail are provided in kernel/stackguard.c
+# and user/ulib.c.
+CFLAGS += -fstack-protector-strong
+# Task 5: probe large stack frames so a stack-clash overflow faults.
+CFLAGS += -fstack-clash-protection
 
 # Disable PIE when possible (for Ubuntu 16.10 toolchain)
 ifneq ($(shell $(CC) -dumpspecs 2>/dev/null | grep -e '[^f]no-pie'),)
@@ -93,8 +120,48 @@ endif
 
 LDFLAGS = -z max-page-size=4096
 
-$K/kernel: $(OBJS) $K/kernel.ld
-	$(LD) $(LDFLAGS) -T $K/kernel.ld -o $K/kernel $(OBJS) 
+# Task 5: trusted boot.  The expected FNV-1a of the kernel .text must be
+# embedded in the image, but it can only be computed after linking, and the
+# embedded constant must not change .text.  Two-stage recipe:
+#   1. link with a placeholder constant, extract and hash .text;
+#   2. recompile the constant (it lives in .rodata), relink, and assert that
+#      .text is byte-identical to the measured one.
+$K/hash_dummy.c: Makefile
+	@echo '#include "types.h"' > $@
+	@echo '// generated: placeholder for the two-stage boot-hash link' >> $@
+	@echo 'uchar boot_expected_hash[64] __attribute__((section(".data"))) = {' >> $@
+	@echo '  0,' >> $@
+	@echo '};' >> $@
+
+$K/hash_dummy.o: $K/hash_dummy.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$K/rustsec.a: rust/security/src/lib.rs
+	$(RUSTC) $(RUSTFLAGS) --crate-name security -o $@ $<
+
+$K/kernel: $(OBJS) $K/kernel.ld $K/hash_dummy.o tools/hashgen $(SECURITY_OBJ)
+	$(LD) $(LDFLAGS) -T $K/kernel.ld -o $K/kernel.tmp $(OBJS) \
+	  $K/hash_dummy.o $(SECURITY_OBJ)
+	$(OBJCOPY) -O binary $K/kernel.tmp $K/kernel.bin
+	END=$$($(OBJDUMP) -t $K/kernel.tmp | awk '$$NF=="_measure_end"{print $$1}'); \
+	LEN=$$((0x$$END - 0x80000000)); \
+	head -c $$LEN $K/kernel.bin > $K/kernel_measure.bin; \
+	tools/hashgen -b $K/kernel_measure.bin > $K/kernel_hash.c; \
+	$(CC) $(CFLAGS) -c -o $K/hash_const.o $K/kernel_hash.c; \
+	$(LD) $(LDFLAGS) -T $K/kernel.ld -o $K/kernel $(OBJS) \
+	  $K/hash_const.o $(SECURITY_OBJ); \
+	$(OBJCOPY) -O binary $K/kernel $K/kernel.bin; \
+	END2=$$($(OBJDUMP) -t $K/kernel | awk '$$NF=="_measure_end"{print $$1}'); \
+	LEN2=$$((0x$$END2 - 0x80000000)); \
+	head -c $$LEN2 $K/kernel.bin > $K/kernel_measure_final.bin; \
+	HASH=$$(tools/hashgen -f $K/kernel_measure.bin); \
+	HASH2=$$(tools/hashgen -f $K/kernel_measure_final.bin); \
+	if [ "$$HASH" != "$$HASH2" ] || [ $$LEN -ne $$LEN2 ]; then \
+	  echo "*** measured kernel range changed after embedding the hash" 1>&2; \
+	  rm -f $K/kernel; exit 1; \
+	fi
+	rm -f $K/kernel.tmp $K/kernel.bin $K/kernel_measure.bin \
+	  $K/kernel_measure_final.bin
 	$(OBJDUMP) -S $K/kernel > $K/kernel.asm
 	$(OBJDUMP) -t $K/kernel | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $K/kernel.sym
 
@@ -135,11 +202,25 @@ $U/affinitytest.o: tests/scheduler/affinitytest.c
 $U/schedstress.o: tests/scheduler/schedstress.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+# Task 5: the vulnerable build keeps the old (canary-free) layout on purpose,
+# so the demo can show the overflow hijacking control flow.
+$U/poc_vuln.o: user/poc_ovf.c
+	$(CC) $(filter-out -fstack-protector-strong,$(CFLAGS)) -fno-stack-protector -c -o $@ $<
+
 $U/_forktest: $U/forktest.o $(ULIB)
 	# forktest has less library code linked in - needs to be small
-	# in order to be able to max out the proc table.
-	$(LD) $(LDFLAGS) -N -e main -Ttext 0 -o $U/_forktest $U/forktest.o $U/ulib.o $U/usys.o
+	# in order to be able to max out the proc table.  No -N: Task 5's W^X
+	# check in exec() rejects RWX segments.
+	$(LD) $(LDFLAGS) -e main -Ttext 0 -o $U/_forktest $U/forktest.o $U/ulib.o $U/usys.o
 	$(OBJDUMP) -S $U/_forktest > $U/forktest.asm
+
+# Task 5: generate the trusted-executable digest table from the built UPROGS.
+# exec() verifies the ELF image against this table before loading it.  The
+# host tool reuses the ported TweetNaCl SHA-512 implementation.
+tools/hashgen: tools/hashgen.c $K/tweetnacl.c $K/tweetnacl.h
+	gcc -O2 -I. -o $@ tools/hashgen.c $K/tweetnacl.c
+
+$K/exec.o: $K/trusted.h
 
 mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
 	gcc -Wno-unknown-attributes -I. -o mkfs/mkfs mkfs/mkfs.c
@@ -190,10 +271,40 @@ UPROGS=\
 	$U/_procinfo\
 	$U/_sandbox\
 	$(addprefix $U/_,$(SYSCALL_TESTS))\
+	$U/_procinfo_wait\
 	$U/_cowtest\
 	$U/_memquery\
 	$U/_ksharet\
-	$U/_superpaget
+	$U/_superpaget\
+	$U/_poc_ovf\
+	$U/_poc_vuln\
+	$U/_poc_fmt\
+	$U/_poc_tamper\
+	$U/_poc_sysdeny\
+	$U/_poc_leak\
+	$U/_poc_perm\
+	$U/_setpriv\
+	$U/_secchan\
+	$U/_kcheck\
+	$U/_kcorrupt\
+	$U/_encat
+
+# Defined after UPROGS so the prerequisite list expands correctly.
+$K/trusted.h: $(UPROGS) tools/hashgen
+	tools/hashgen $(UPROGS) > $@
+
+# Task 5: the secure-channel demo uses the ported TweetNaCl library too, so
+# it needs a user-space copy of tweetnacl.o and the rng()-backed randombytes.
+$U/tweetnacl.o: $K/tweetnacl.c $K/tweetnacl.h
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$K/tweetnacl.o: $K/tweetnacl.h
+
+$U/_secchan: $U/secchan.o $U/tweetnacl.o $U/nacl_random.o $(ULIB) $U/user.ld
+	$(LD) $(LDFLAGS) -T $U/user.ld -o $@ $U/secchan.o $U/tweetnacl.o \
+	  $U/nacl_random.o $(ULIB)
+	$(OBJDUMP) -S $@ > $U/secchan.asm
+	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/secchan.sym
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
@@ -204,6 +315,10 @@ clean:
 	rm -f *.tex *.dvi *.idx *.aux *.log *.ind *.ilg \
 	*/*.o */*.d */*.asm */*.sym \
 	$K/kernel fs.img \
+	$K/kernel.tmp $K/kernel.bin $K/kernel_measure.bin \
+	$K/kernel_measure_final.bin $K/kernel_hash.c $K/kernel_hash.d \
+	$K/hash_dummy.c $K/hash_dummy.o $K/hash_const.o \
+	$K/rustsec.a \
 	mkfs/mkfs .gdbinit \
         $U/usys.S \
 	$(UPROGS)

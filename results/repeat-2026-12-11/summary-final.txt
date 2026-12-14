@@ -1,0 +1,38 @@
+Task 5 final matrix (2026-12-11, Ed25519 signatures + 2-page kernel stacks)
+
+task5 canonical (tests/security/run_task5.sh, expected assertions)  PASS
+task-1 module battery                                             PASS
+usertests -q (ALL TESTS PASSED)                                   PASS
+test-xv6.py usertests (full, ALL TESTS PASSED)                    PASS
+test-xv6.py crash (3x OK per run)                                 5/5 PASS
+run_qemu trace/sandbox/cli/pid/procinfo                           5/5 PASS
+host syscall_number_test (6 cases)                                PASS
+kernel tamper .text and .rodata (negative test)                   both reject + panic (expected)
+make RUST=0 build+boot                                            PASS
+default build+boot                                                PASS
+
+Ed25519:
+- Per-build keypair; private key is never written into image.
+- trusted.h stores pk + SHA-512 digest + 128-byte signed digest per UPROG.
+- exec checks digest then crypto_sign_open; modified binaries/table cannot be
+  re-signed without the private key.
+- crypto_sign_open needs a 128-byte output buffer for the signed message; the
+  initial 64-byte buffer corrupted the kernel canary (found by the sandbox
+  suite) and was fixed to m[128].
+- Kernel stacks enlarged to KSTACKPAGES=2 for the deep TweetNaCl call chain.
+- Remaining root-of-trust limitation: the public key/digest live in the kernel
+  image; a true root needs a bootloader/ROM verifier.
+
+Crash harness:
+- logstress prints "f5 ready"; test waits, sleeps 0.5s, kills; clean-crash
+  attempts are retried, dirty recoveries with f5 pass.
+- test-xv6.py uses an isolated process group and kills it on timeout/error, so
+  no stale QEMU consumes CPU.
+
+Still not implemented (documented as next steps):
+- FS-layer transparent/chunked encryption and atomic replace (current is the
+  encrypted-open API with whole-file ENC2, <=1900 bytes).
+- External-root signed boot (bootloader/ROM public key).
+- chmod/chown/groups, real NIC, memory-hard KDF, KASLR.
+
+Final fs.img rebuilt from the default build.

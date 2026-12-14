@@ -103,7 +103,7 @@ restricted_worker(struct paths *paths, int ready, int ack)
   char token;
 
   if (sandbox(0, pid_bit) != -1 ||
-      sandbox(SANDBOX_DENY, pid_bit | (1UL << 63)) != -1 ||
+      sandbox(SANDBOX_DENY, pid_bit | (1UL << 0)) != -1 ||
       sandbox(SANDBOX_DENY, pid_bit | CALL_BIT(exit)) != -1 ||
       getpid() != pid)
     fail(test, "invalid rules changed the initial policy");

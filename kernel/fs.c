@@ -220,6 +220,22 @@ ialloc(uint dev, short type)
   return 0;
 }
 
+// Task 5 DAC: does the caller have the requested access to ip?
+// want is a mask of IACC_R/IACC_W/IACC_X.  root bypasses; otherwise the
+// owner class (mode >> 6) or other class (mode & 7) applies (no groups).
+// The caller must hold ip->lock.
+int
+inodeperm(struct inode *ip, int want)
+{
+  struct proc *p = myproc();
+  int bits;
+
+  if (p == 0 || p->uid == 0)
+    return 0;
+  bits = (ip->uid == p->uid) ? ((ip->mode >> 6) & 7) : (ip->mode & 7);
+  return (bits & want) == want ? 0 : -1;
+}
+
 // Copy a modified in-memory inode to disk.
 // Must be called after every change to an ip->xxx field
 // that lives on disk.
@@ -236,6 +252,8 @@ iupdate(struct inode *ip)
   dip->major = ip->major;
   dip->minor = ip->minor;
   dip->nlink = ip->nlink;
+  dip->mode = ip->mode;
+  dip->uid = ip->uid;
   dip->size = ip->size;
   memmove(dip->addrs, ip->addrs, sizeof(ip->addrs));
   log_write(bp);
@@ -309,6 +327,8 @@ ilock(struct inode *ip)
     ip->major = dip->major;
     ip->minor = dip->minor;
     ip->nlink = dip->nlink;
+    ip->mode = dip->mode;
+    ip->uid = dip->uid;
     ip->size = dip->size;
     memmove(ip->addrs, dip->addrs, sizeof(ip->addrs));
     brelse(bp);
